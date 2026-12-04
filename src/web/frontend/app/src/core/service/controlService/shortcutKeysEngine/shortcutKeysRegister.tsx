@@ -52,6 +52,7 @@ import TagWindow from "@/sub/TagWindow";
 import TestWindow from "@/sub/TestWindow";
 import { openTextImportWindow } from "@/sub/TextImportWindow";
 import { Direction } from "@/types/directions";
+import { openFileDialogAtom } from "@/components/open-file-dialog";
 import { openBrowserOrFile } from "@/utils/externalOpen";
 import { exportImagesToProjectDirectory } from "@/utils/imageExport";
 import { getDeviceId } from "@/utils/otherApi";
@@ -1657,7 +1658,10 @@ export const allKeyBinds: KeyBindItem[] = [
     defaultKey: "C-o",
     icon: FileUp,
     when: whenAlways,
-    onPress: () => onOpenFile(),
+    // nx-pg：浏览器里没有原生打开对话框，统一弹「工作区 prg 列表 + 从本地文件导入」
+    onPress: () => {
+      store.set(openFileDialogAtom, true);
+    },
   },
   {
     id: "openCurrentProjectFileFolder",

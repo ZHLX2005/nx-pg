@@ -1,5 +1,6 @@
 import MyContextMenuContent from "@/components/context-menu-content";
 import FloatingTabs from "@/components/floating-tabs";
+import OpenFileDialog from "@/components/open-file-dialog";
 import PieMenu from "@/components/pie-menu";
 import StartupPanel from "@/components/startup-panel";
 import ThemeModeSwitch from "@/components/theme-mode-switch";
@@ -397,6 +398,9 @@ export default function App() {
 
         <CommandPalette zoomStyle={zoomStyle} />
         <RenderOverlays />
+
+        {/* 「打开文件」选择器（工作区 prg 列表 + 从本地导入）——由启动页按钮 / Ctrl+O 触发 */}
+        <OpenFileDialog />
 
         {/* nx-pg：没有工程时显示启动页（历史文件 + 新建），而不是自动造一张空草稿。
             恢复上次会话期间先显示「正在恢复」，避免启动页闪一下又消失。 */}

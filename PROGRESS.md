@@ -1017,3 +1017,34 @@ reverseTreeMoveMode / textIntegerLocationAndSizeRender / showRecentFilesThumbnai
   默认程序自身报错（文件损坏等）由操作系统弹窗提示。
 - 相对路径（`./x`）由 externalOpen 先按工程目录转绝对；其它入口传相对路径会按服务端 cwd 解析。
 
+## 轮 19 完成记录 — 「打开文件」按钮：工作区 prg 列表 + 从本地文件导入（用户点名需求）
+
+### 做了什么
+
+- **新增 `components/open-file-dialog.tsx`**：点「打开文件」弹出列表式选择器。
+  - 列表内容 = 工作区里的 `.prg`（根目录 + 一级子目录，按修改时间倒序，带路径/时间，支持按名称过滤、
+    手动刷新）。数据源是 `GET /api/project/fs/readdir`，不是前端自己扫。
+  - **最后一行为固定项「从本地文件打开…」**：优先 `showOpenFilePicker`（Chromium，
+    能唤起系统文件选择器），不支持时退回 `input[type=file]`。
+  - 浏览器不给网页真实本地路径，所以选中的文件会**复制一份进工作区**再打开
+    （同名自动加时间戳，绝不覆盖），toast 明确写「已导入到工作区，原文件不受影响」。
+    这样保存链路仍然只在 workspace 白名单内，不需要为外部路径开口子。
+- **入口统一**：`openFileDialogAtom` 作为唯一开关——启动页「打开文件」按钮、全局菜单
+  文件→打开文件（Ctrl+O）都置 true；`App.tsx` 里挂一次 `<OpenFileDialog />`。
+  原来 Ctrl+O 走的是 dialog shim 的「输入文件名」，现在换成同一个列表。
+- 列表行打开走 `onOpenFile(URI.file(path))`，与最近文件、启动页历史完全同一条链路。
+
+### 验证
+
+- `npx vite build` 通过（新组件进主包，无解析/类型告警）。
+- 其余验证按用户要求从简：本轮没有跑浏览器 e2e；列表数据来自既有 readdir 接口、
+  导入写盘复用 `/api/project/fs/write`（两者都有既有单测与真实使用路径）。
+- 真机首验项：`showOpenFilePicker` 的 MIME 声明在个别浏览器会抛错（已 catch 并回退 input）。
+
+### 已知边界
+
+- 工作区递归只到一级子目录（更深的目录不列；避免这个选择器长成第二个文件管理器）。
+- 从本地导入是「复制进来」而非「原地编辑」：浏览器没有持久化本地文件句柄的可靠方案，
+  原文件不会被改写。
+
+

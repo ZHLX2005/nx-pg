@@ -7,6 +7,7 @@
 //
 // 关掉最后一个文件时也回到这里（App.tsx 不再自动 onNewDraft）。
 import { Button } from "@/components/ui/button";
+import { openFileDialogAtom } from "@/components/open-file-dialog";
 import { Project } from "@/core/Project";
 import { RecentFileManager } from "@/core/service/dataFileService/RecentFileManager";
 import { onNewDraft, onOpenFile } from "@/core/service/GlobalMenu";
@@ -14,6 +15,7 @@ import { Path } from "@/utils/path";
 import SettingsWindow from "@/sub/SettingsWindow";
 import { getVersion } from "@tauri-apps/api/app";
 import { FolderOpen, HardDrive, LoaderCircle, Plus, Settings as SettingsIcon, Trash2 } from "lucide-react";
+import { useAtom } from "jotai";
 import { useCallback, useEffect, useState } from "react";
 import { toast } from "sonner";
 import { URI } from "vscode-uri";
@@ -78,6 +80,7 @@ export default function StartupPanel() {
   const [loadingPath, setLoadingPath] = useState("");
   const [version, setVersion] = useState("");
   const [workspace, setWorkspace] = useState("");
+  const [, setOpenFileDialog] = useAtom(openFileDialogAtom);
 
   const refresh = useCallback(async () => {
     try {
@@ -191,7 +194,12 @@ export default function StartupPanel() {
                 <Plus className="size-4" />
                 新建画布
               </Button>
-              <Button variant="outline" className="gap-1.5" onClick={() => void open(undefined, "启动页-打开文件")}>
+              <Button
+                variant="outline"
+                className="gap-1.5"
+                data-testid="startup-open-file"
+                onClick={() => setOpenFileDialog(true)}
+              >
                 <FolderOpen className="size-4" />
                 打开文件
               </Button>
