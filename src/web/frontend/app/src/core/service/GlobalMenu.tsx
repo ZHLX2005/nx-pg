@@ -59,12 +59,15 @@ function getOpeningProject(ownershipId: string) {
   return opening;
 }
 
-// nx-pg：浏览器无法真正打开本地文件夹（shellOpen 走 shim 静默无效）。
-// 把路径写到 toast 让用户至少能复制，或后续接"复制到剪贴板"。
+// nx-pg：与参考项目同构——把工程所在目录交给系统文件管理器。
+// 浏览器本身做不到，由本机服务 /api/system/open 代劳（shim 里已接）。
 export function openCurrentProjectFolder(project: Project) {
   const dir = PathString.dirPath(project.uri.fsPath);
-  navigator.clipboard.writeText(dir).catch(() => {});
-  toast.message(`已复制工程目录到剪贴板：${dir}`);
+  void shellOpen(dir).catch(() => {
+    // 服务端不可达时退回到「至少把路径给用户」：复制到剪贴板比静默失败有用
+    navigator.clipboard.writeText(dir).catch(() => {});
+    toast.message(`无法调起文件管理器，已复制工程目录：${dir}`);
+  });
 }
 
 export async function onNewDraft() {

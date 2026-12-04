@@ -978,3 +978,42 @@ reverseTreeMoveMode / textIntegerLocationAndSizeRender / showRecentFilesThumbnai
 - 自动保存只对已落盘文件生效（草稿无路径，与桌面版语义一致）；设置面板已写明。
 - 租约状态存 .nx-pg-store/session.json，CLI 与 server 共享；服务重启后 holder 仍指向旧 id，
   但新页面（新 id）首次 ping 会接管，无残留影响。
+
+## 轮 18 完成记录 — 本地路径 link：默认应用 / 文件管理器打开（用户点名需求）
+
+### 做了什么
+
+- **新增 `system` 域**（`src/modules/system/index.js`）：`system open --path <p> [--dry]` /
+  `POST /api/system/open`。按平台分派：
+  - Windows：目录 → 文件资源管理器；文件 → ShellExecute 等价的 FileProtocolHandler
+    （交给注册表里的默认程序，**不经过 shell**，路径里的 `& | ^` 不会被当成命令分隔符）
+  - macOS → `open`；Linux → `xdg-open`
+  - `--dry` 只返回将执行的命令（排障 + 单测用，不真的弹窗）
+- **路径整理**（normalizeTarget）：去首尾引号（文本节点里常带 `"C:\a b\c.pdf"`）、剥 `file://`
+  并做 %XX 解码、展开 `~`、normalize 分隔符；路径必须先通过 `existsSync` 才打开，
+  否则 `NOT_FOUND`（前端 toast「路径不存在」）。
+- **前端 shim 接上真实能力**（`shims/plugin-shell.ts`）：原本非 http 链接只 `console.warn` 等于空操作；
+  现在 http/https 仍走 `window.open`（同步调用保住用户手势），其余交给 `/api/system/open`，
+  失败用 sonner toast 说明原因。所有「打开」入口一次性打通：文本节点中键双击
+  （ControllerCamera → externalOpen）、快捷键「打开浏览器或文件」、URL 节点双击。
+- **优化原本只能复制路径的入口**：`openCurrentProjectFolder`（打开工程目录）、
+  `openConfigFolder`、`openCacheFolder`、`openDefaultBackupFolder`、`openCustomBackupFolder`
+  从「写剪贴板 + toast」改成真正调起系统文件管理器；工程目录那条在服务不可达时仍保留复制兜底。
+- CLI 也能开网址：`system open --path https://...`（系统默认浏览器）。
+
+### 验证
+
+- `node tests/unit/system.test.mjs` 7 条：引号 / file:// / ~ / 空串报错、平台分派（按 process.platform
+  断言 explorer vs FileProtocolHandler vs open vs xdg-open）、文件与目录 kind、不存在报「路径不存在」、
+  网址不查磁盘。
+- CLI 实跑 `system open --dry` 四种输入（文件/目录/带引号/file://）输出命令均正确；不存在路径 exit 1。
+- `npx eslint .` 干净；smoke 5 modules / 29 actions；unit 53/53（含新增 system 7 条），连续三次稳定。
+- 本轮未跑浏览器 e2e（用户要求跳过）：`/api/system/open` 的路由由 smoke 的 action 表覆盖，
+  前端 shim 与 UI 入口为直连 fetch；「双击节点真的弹出默认应用」列为真机首验项。
+
+### 已知边界
+
+- 打开动作是 fire-and-forget（不等子进程退出），失败判据只有「路径不存在」；
+  默认程序自身报错（文件损坏等）由操作系统弹窗提示。
+- 相对路径（`./x`）由 externalOpen 先按工程目录转绝对；其它入口传相对路径会按服务端 cwd 解析。
+

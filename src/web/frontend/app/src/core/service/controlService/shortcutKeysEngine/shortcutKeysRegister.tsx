@@ -3419,14 +3419,13 @@ export const allKeyBinds: KeyBindItem[] = [
     icon: FolderClock,
     when: whenAlways,
     onPress: async () => {
-      // nx-pg：浏览器无法 shellOpen 本地目录。把路径写剪贴板 + toast 反馈。
+      // nx-pg：自定义备份目录就在用户填的本机路径上，交给系统文件管理器打开。
       const path = Settings.autoBackupCustomPath?.trim();
       if (!path) {
         toast.error("未设置自定义备份路径");
         return;
       }
-      await navigator.clipboard.writeText(path).catch(() => {});
-      toast.message(`已复制备份目录到剪贴板：${path}`);
+      await shellOpen(path);
     },
   },
   {
@@ -3442,8 +3441,7 @@ export const allKeyBinds: KeyBindItem[] = [
         toast.error("无法定位备份目录");
         return;
       }
-      await navigator.clipboard.writeText(path).catch(() => {});
-      toast.message(`已复制默认备份目录到剪贴板：${path}`);
+      await shellOpen(path);
     },
   },
   {
@@ -3901,15 +3899,14 @@ export const allKeyBinds: KeyBindItem[] = [
     icon: FolderCog,
     when: whenAlways,
     onPress: async () => {
-      // nx-pg：浏览器无原生"打开配置文件夹"。配置存 server 端 store + localStorage，
-      // 暴露 workspace 路径到剪贴板供用户定位。
+      // nx-pg：配置存 server 端 store + localStorage，没有桌面版那种「配置文件夹」，
+      // 用工作目录代替——由本机服务调系统文件管理器真正打开（不再只复制路径）。
       const root = await fetchWorkspacePath();
       if (!root) {
         toast.error("无法定位配置目录");
         return;
       }
-      await navigator.clipboard.writeText(root).catch(() => {});
-      toast.message(`已复制工作目录到剪贴板：${root}`);
+      await shellOpen(root);
     },
   },
   {
@@ -3918,14 +3915,13 @@ export const allKeyBinds: KeyBindItem[] = [
     icon: FolderOpen,
     when: whenAlways,
     onPress: async () => {
-      // nx-pg：浏览器缓存无独立目录。指向 workspace + 实际缓存大小提示。
+      // nx-pg：浏览器缓存无独立目录。指向 workspace（本机服务代开文件管理器）。
       const root = await fetchWorkspacePath();
       if (!root) {
         toast.error("无法定位缓存目录");
         return;
       }
-      await navigator.clipboard.writeText(root).catch(() => {});
-      toast.message(`已复制工作目录到剪贴板（无独立缓存目录）：${root}`);
+      await shellOpen(root);
     },
   },
   // ===================== Settings — 自动化操作子菜单 =====================

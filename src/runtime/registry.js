@@ -12,8 +12,11 @@ import home from '../modules/home/index.js';
 import project from '../modules/project/index.js';
 import canvas from '../modules/canvas/index.js';
 import session from '../modules/session/index.js';
+import system from '../modules/system/index.js';
 
-export const MODULES = [home, session, project, canvas].sort((a, b) => (a.order ?? 100) - (b.order ?? 100));
+export const MODULES = [home, session, project, canvas, system].sort(
+  (a, b) => (a.order ?? 100) - (b.order ?? 100),
+);
 
 export const ACTIONS = MODULES.flatMap((m) =>
   (m.actions || []).map((a) => ({ ...a, module: m.id }))

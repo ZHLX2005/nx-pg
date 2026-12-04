@@ -1,0 +1,82 @@
+// 覆盖 system 模块：路径整理 + 平台分派 + 「不存在就报错」。
+// 不真的启动外部程序（--dry 只返回将要执行的命令），避免测试时弹一屏窗口。
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { resolve, normalize } from 'node:path';
+import { homedir } from 'node:os';
+import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
+
+const { default: system, normalizeTarget, openCommand } = await import('../../src/modules/system/index.js');
+const find = (id) => system.actions.find((a) => a.id === id);
+const open = (path, extra = {}) => find('system.open').run({ path, dry: true, ...extra }, { transport: 'http' });
+
+const DIR = resolve(process.cwd(), '.tmp-system-open');
+const FILE = resolve(DIR, 'sample.txt');
+
+test('normalizeTarget: 去引号 / 剥 file:// / 展开 ~', () => {
+  assert.equal(normalizeTarget('"C:\\a b\\c.pdf"'), normalize('C:\\a b\\c.pdf'));
+  assert.equal(normalizeTarget("'C:\\a b\\c.pdf'"), normalize('C:\\a b\\c.pdf'));
+  assert.equal(normalizeTarget('file:///D:/x/%E4%B8%AD%E6%96%87.pdf'), normalize('D:\\x\\中文.pdf'));
+  assert.equal(normalizeTarget('~/docs'), resolve(homedir(), 'docs'));
+  assert.throws(() => normalizeTarget('   '), /path 必填/);
+});
+
+test('openCommand: 目录交文件管理器、文件交默认程序', () => {
+  const [dirCmd] = openCommand('/tmp', true);
+  const [fileCmd] = openCommand('/tmp/a.txt', false);
+  if (process.platform === 'win32') {
+    assert.equal(dirCmd[0], 'explorer.exe');
+    assert.equal(fileCmd[0], 'rundll32.exe');
+    assert.equal(fileCmd[1][0], 'url.dll,FileProtocolHandler');
+  } else if (process.platform === 'darwin') {
+    assert.deepEqual(dirCmd, ['open', ['/tmp']]);
+    assert.deepEqual(fileCmd, ['open', ['/tmp/a.txt']]);
+  } else {
+    assert.deepEqual(fileCmd, ['xdg-open', ['/tmp/a.txt']]);
+  }
+});
+
+test('system.open: 文件 → kind=file，命令里带绝对路径', async () => {
+  mkdirSync(DIR, { recursive: true });
+  writeFileSync(FILE, 'hello');
+  try {
+    const res = await open(FILE);
+    assert.equal(res.kind, 'file');
+    assert.equal(res.dry, true);
+    assert.ok(res.command.includes(resolve(FILE)), res.command);
+  } finally {
+    rmSync(DIR, { recursive: true, force: true });
+  }
+});
+
+test('system.open: 目录 → kind=directory', async () => {
+  mkdirSync(DIR, { recursive: true });
+  try {
+    const res = await open(DIR);
+    assert.equal(res.kind, 'directory');
+  } finally {
+    rmSync(DIR, { recursive: true, force: true });
+  }
+});
+
+test('system.open: 带引号的路径也能打开', async () => {
+  mkdirSync(DIR, { recursive: true });
+  writeFileSync(FILE, 'x');
+  try {
+    const res = await open(`"${FILE}"`);
+    assert.equal(res.kind, 'file');
+    assert.equal(res.path, resolve(FILE));
+  } finally {
+    rmSync(DIR, { recursive: true, force: true });
+  }
+});
+
+test('system.open: 不存在的路径报「路径不存在」', async () => {
+  await assert.rejects(open(resolve(process.cwd(), '.tmp-not-exists-xyz.pdf')), /路径不存在/);
+});
+
+test('system.open: 网址不查磁盘，直接交给系统默认浏览器', async () => {
+  const res = await open('https://example.com/docs?a=1');
+  assert.equal(res.kind, 'url');
+  assert.ok(res.command.includes('https://example.com/docs?a=1'));
+});
