@@ -115,6 +115,9 @@ export const settingsSchema = z.object({
   autoSaveWhenClose: z.boolean().default(false),
   autoSave: z.boolean().default(false),
   autoSaveInterval: z.number().int().min(1).max(60).default(10),
+  // nx-pg：启动时恢复上次打开的文件（web 版没有「双击打开」入口，恢复现场更重要）。
+  // 默认开：刷新/重启服务后回到原来的画布，而不是每次都从启动页开始找文件。
+  restoreLastSession: z.boolean().default(true),
   autoBackup: z.boolean().default(true),
   autoBackupInterval: z.number().int().min(60).max(6000).default(600),
   autoBackupLimitCount: z.number().int().min(1).max(500).default(10),

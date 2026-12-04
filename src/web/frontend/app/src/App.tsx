@@ -1,13 +1,16 @@
 import MyContextMenuContent from "@/components/context-menu-content";
 import FloatingTabs from "@/components/floating-tabs";
 import PieMenu from "@/components/pie-menu";
+import StartupPanel from "@/components/startup-panel";
 import ThemeModeSwitch from "@/components/theme-mode-switch";
 import { ContextMenu, ContextMenuTrigger } from "@/components/ui/context-menu";
 import { Dialog } from "@/components/ui/dialog";
 import { Project, ProjectState } from "@/core/Project";
 import { isResourceTab, Tab } from "@/core/Tab";
 import { TabWorkspace } from "@/core/TabWorkspace";
-import { GlobalMenu, onNewDraft } from "@/core/service/GlobalMenu";
+import { GlobalMenu } from "@/core/service/GlobalMenu";
+import { sessionLeaseAtom } from "@/core/service/SessionLease";
+import { bootReadyAtom, restoreInProgressAtom } from "@/core/service/SessionRestore";
 import { flushSettingsLoadErrors, Settings } from "@/core/service/Settings";
 import { Telemetry } from "@/core/service/Telemetry";
 import { Themes } from "@/core/service/Themes";
@@ -18,7 +21,6 @@ import {
   isClassroomModeAtom,
   tabsAtom,
 } from "@/state";
-import WelcomeWindow from "@/sub/WelcomeWindow";
 import { getVersion } from "@tauri-apps/api/app";
 import { invoke } from "@tauri-apps/api/core";
 import { getCurrentWindow } from "@tauri-apps/api/window";
@@ -44,6 +46,9 @@ export default function App() {
   const [tabs, setTabs] = useAtom(tabsAtom);
   const [, setActiveTab] = useAtom(activeTabAtom);
   const [activeResourceTab] = useAtom(activeResourceTabAtom);
+  const [bootReady] = useAtom(bootReadyAtom);
+  const [restoring] = useAtom(restoreInProgressAtom);
+  const [lease] = useAtom(sessionLeaseAtom);
   // const [isWide, setIsWide] = useState(false);
   const [telemetryEventSent, setTelemetryEventSent] = useState(false);
   const [isClassroomMode, setIsClassroomMode] = useAtom(isClassroomModeAtom);
@@ -210,19 +215,9 @@ export default function App() {
     TabWorkspace.synchronizeGroups();
   }, [tabs]);
 
-  // 关掉最后一个 Project 后：再创建空草稿并弹出欢迎窗（启动时无 Project 由 main 处理，这里只响应 true→false）
-  const previousHadProjectRef = useRef(tabs.some((tab) => tab instanceof Project && !tab.closing));
-  useEffect(() => {
-    const hasOpenProject = tabs.some((tab) => tab instanceof Project && !tab.closing);
-    const previousHadProject = previousHadProjectRef.current;
-    previousHadProjectRef.current = hasOpenProject;
-    if (previousHadProject && !hasOpenProject) {
-      void (async () => {
-        await onNewDraft();
-        WelcomeWindow.open();
-      })();
-    }
-  }, [tabs]);
+  // nx-pg：关掉最后一个 Project 后不再自动开一张空草稿（参考项目会先建空纸再弹欢迎窗）。
+  // web 版直接把「没有工程」当成启动页状态——下面 hasProjectTab 为 false 时渲染 StartupPanel，
+  // 用户点「新建画布」才真正产生草稿。这样不会留一个既没内容、又不知道该不该关的 tab。
 
   useEffect(() => {
     let unlisten1: () => void;
@@ -337,6 +332,9 @@ export default function App() {
 
   const zoomStyle = uiScalePercent !== 100 ? ({ zoom: `${uiScalePercent / 100}` } as React.CSSProperties) : undefined;
 
+  // 「有没有工程」决定是否显示启动页。草稿也算工程（用户点了新建之后就不能再盖住画布）。
+  const hasProjectTab = tabs.some((tab) => tab instanceof Project && !tab.closing);
+
   return (
     <>
       {/* 这是一个底层的 div，用于在拖拽改变窗口大小时填充背景，防止窗口出现透明闪烁 */}
@@ -399,8 +397,54 @@ export default function App() {
 
         <CommandPalette zoomStyle={zoomStyle} />
         <RenderOverlays />
+
+        {/* nx-pg：没有工程时显示启动页（历史文件 + 新建），而不是自动造一张空草稿。
+            恢复上次会话期间先显示「正在恢复」，避免启动页闪一下又消失。 */}
+        {!hasProjectTab && !bootReady && restoring && <StartupLoading />}
+        {!hasProjectTab && bootReady && <StartupPanel />}
+
+        {/* 单标签页租约：被新页面/刷新接管后，本页只读并提示刷新。
+            遮罩同时也挡住了「自动保存」的手动入口（自动保存自己会跳过，见 AutoSaveBackupService）。 */}
+        {lease.checked && !lease.active && <SessionExpiredCover />}
       </div>
     </>
+  );
+}
+
+/** 启动恢复期间的过渡页 */
+function StartupLoading() {
+  return (
+    <div className="bg-background text-muted-foreground absolute inset-0 z-30 flex items-center justify-center gap-2 text-sm">
+      <span className="border-primary size-4 animate-spin rounded-full border-2 border-t-transparent" />
+      正在恢复上次打开的工程…
+    </div>
+  );
+}
+
+/** 「本页面已失效」遮罩 —— 另一个标签页接管了编辑权 */
+function SessionExpiredCover() {
+  return (
+    <div className="bg-background/90 absolute inset-0 z-[60] flex items-center justify-center p-6 backdrop-blur-sm">
+      <div className="bg-card border-border flex max-w-lg flex-col gap-4 rounded-xl border p-6 text-center shadow-lg">
+        <div className="flex flex-col gap-2">
+          <h2 className="text-lg font-semibold">该页面已失效</h2>
+          <p className="text-muted-foreground text-sm leading-6">
+            另一个标签页（或本页刷新后的新页面）已接管编辑权。为避免两个页面各自保存、互相覆盖，
+            本页已停止编辑与自动保存。
+          </p>
+          <p className="text-muted-foreground text-sm leading-6">
+            如需继续在这里编辑，刷新本页即可——刷新后由本页接管，另一个页面随之失效。
+          </p>
+        </div>
+        <button
+          type="button"
+          className="bg-primary text-primary-foreground hover:bg-primary/90 cursor-pointer rounded-md px-4 py-2 text-sm transition-colors"
+          onClick={() => location.reload()}
+        >
+          刷新本页
+        </button>
+      </div>
+    </div>
   );
 }
 

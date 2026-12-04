@@ -1,4 +1,5 @@
 import path from 'node:path';
+import { readFileSync } from 'node:fs';
 import tailwindcss from '@tailwindcss/vite';
 import ViteYaml from '@modyfi/vite-plugin-yaml';
 import { defineConfig } from 'vite';
@@ -22,6 +23,13 @@ export function shouldServeLocally(url) {
 
 export default defineConfig({
   root: 'src/web/frontend',
+  // 版本号注入：shim 的 getVersion 读它（原 Tauri 版本来自 app 包元信息，浏览器里没有）。
+  // 不注入时页面上会显示字面量 `__APP_VERSION__`，启动页右下角的版本标签直接露出来。
+  define: {
+    __APP_VERSION__: JSON.stringify(
+      JSON.parse(readFileSync(path.resolve(__dirname, 'package.json'), 'utf8')).version,
+    ),
+  },
   // 序列化契约需要真实类名：@graphif/serializer 按 constructor.name 注册/查找类，
   // minify 压缩类名（实测 TextNode→Le）会让 .prg 既打不开也不可移植。
   // 本地插件替代 unplugin-original-class-name（后者对 `class extends X<...>` 泛型

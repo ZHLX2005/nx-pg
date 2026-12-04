@@ -107,7 +107,10 @@ export function getCurrentWindow() {
 }
 
 // ---------- @tauri-apps/api/app ----------
-export const getVersion = async () => "__APP_VERSION__";
+// 构建时由 vite define 注入（见 vite.config.js），源码里保持裸标识符，
+// 这样替换的是标识符本身，而不是字符串字面量里的内容。
+declare const __APP_VERSION__: string;
+export const getVersion = async () => (typeof __APP_VERSION__ === "string" ? __APP_VERSION__ : "dev");
 
 // ---------- @tauri-apps/api/event ----------
 // 应用内事件总线（原来是 tauri 全局事件，web 版仅同窗口广播可用）

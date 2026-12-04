@@ -13,7 +13,7 @@ import { ColorManager } from "@/core/service/feedbackService/ColorManager";
 import { QuickSettingsManager } from "@/core/service/QuickSettingsManager";
 import { Settings } from "@/core/service/Settings";
 import { EdgeCollisionBoxGetter } from "@/core/stage/stageObject/association/EdgeCollisionBoxGetter";
-import { store, tabsAtom } from "@/state";
+import { store } from "@/state";
 import i18next from "i18next";
 import { Provider } from "jotai";
 import { createRoot } from "react-dom/client";
@@ -83,26 +83,59 @@ window.addEventListener("unhandledrejection", (e) => {
     await new Promise<void>((r) => setTimeout(r, 300));
     beat("rendered", { html: String(el.innerHTML.length) });
 
-    // 启动草稿（内联版：每步心跳）
-    if (store.get(tabsAtom).length === 0) {
-      beat("draft-1");
-      const { Project } = await import("@/core/Project");
-      const project = Project.newDraft();
-      beat("draft-2", { stage: project.uri.scheme });
-      const { loadAllServicesBeforeInit } = await import("@/core/loadAllServices");
-      loadAllServicesBeforeInit(project);
-      beat("draft-3");
-      await project.init();
-      beat("draft-4");
-      const { loadAllServicesAfterInit } = await import("@/core/loadAllServices");
-      loadAllServicesAfterInit(project);
-      beat("draft-5");
-      store.set(tabsAtom, [...store.get(tabsAtom), project]);
-      const { activeTabAtom, activeResourceTabAtom } = await import("@/state");
-      store.set(activeTabAtom, project);
-      store.set(activeResourceTabAtom, project);
-      beat("draft-6");
+    // nx-pg：不再启动即建草稿。空画布由启动页的「新建画布」按钮创建，
+    // 用户先看到的是历史文件列表（见 components/startup-panel.tsx）。
+    //
+    // 启动顺序有讲究：
+    //   1. 先起页面租约（/api/session/ping）——越早接管越早发现「另有页面在编辑」
+    //   2. 再按偏好恢复上次会话（restore get → onOpenFile），恢复期间 App 显示过渡页
+    //   3. 最后置 bootReady —— 没有工程时 App 才显示启动页，避免恢复时闪一下
+    const search = new URLSearchParams(location.search);
+    const openTarget = search.get("open");
+
+    const { SessionLease } = await import("@/core/service/SessionLease");
+    SessionLease.start();
+
+    const { SessionRestore, bootReadyAtom, restoreInProgressAtom } = await import("@/core/service/SessionRestore");
+    // 上报在恢复完成后再开：否则首帧的空 tab 快照会把「上次会话」清空。
+    SessionRestore.start();
+    store.set(bootReadyAtom, false);
+
+    if (!openTarget && Settings.restoreLastSession) {
+      store.set(restoreInProgressAtom, true);
+      try {
+        await SessionRestore.restoreLastSession();
+      } catch (e) {
+        console.warn("[nx-pg] 恢复上次会话失败", e);
+      } finally {
+        store.set(restoreInProgressAtom, false);
+      }
     }
+
+    // ?open=<workspace 相对路径>：CLI 生成 .prg 后打印的直达链接
+    // （nx-pg canvas dag → 输出 URL → 点开即见排版好的树）。显式参数，不传不影响正常启动。
+    // 放在 restore 之后、bootReady 之前：带着 ?open= 时不恢复上次会话（显式意图优先），
+    // 等目标文件打开完再显示界面，避免先闪一下启动页。
+    if (openTarget) {
+      try {
+        const { onOpenFile } = await import("@/core/service/GlobalMenu");
+        const { URI } = await import("vscode-uri");
+        const res = await fetch("/api/project/workspace");
+        const body = (await res.json().catch(() => null)) as { data?: { path?: string } } | null;
+        const workspace = (body?.data?.path ?? "").replace(/[\\/]+$/, "");
+        const abs = workspace + "/" + decodeURIComponent(openTarget);
+        beat("open-param", { target: abs.slice(-40) });
+        await onOpenFile(URI.file(abs), "cli-open");
+      } catch (e) {
+        beat("open-param-fail", { err: String((e as Error)?.message ?? e).slice(0, 120) });
+        console.error("[nx-pg] ?open= 打开失败", e);
+      }
+    }
+
+    // 启动流程走完：此时 tabs 是真实状态（恢复的文件 / ?open= 的目标 / 空），
+    // 上报一次现场，并放开启动页。
+    SessionRestore.reportNow();
+    store.set(bootReadyAtom, true);
 
     await new Promise<void>((r) => setTimeout(r, 600));
     beat("settled", {
@@ -122,25 +155,6 @@ window.addEventListener("unhandledrejection", (e) => {
     // canvas 注入轮询（CLI `canvas inject` → 注入当前画布；2s 拉取，页面隐藏时暂停）
     const { CanvasInjectPoller } = await import("@/core/service/CanvasInjectPoller");
     CanvasInjectPoller.start();
-
-    // ?open=<workspace 相对路径>：CLI 生成 .prg 后打印的直达链接
-    // （nx-pg canvas dag → 输出 URL → 点开即见排版好的树）。显式参数，不传不影响正常启动。
-    const openTarget = new URLSearchParams(location.search).get("open");
-    if (openTarget) {
-      try {
-        const { onOpenFile } = await import("@/core/service/GlobalMenu");
-        const { URI } = await import("vscode-uri");
-        const res = await fetch("/api/project/workspace");
-        const body = (await res.json().catch(() => null)) as { data?: { path?: string } } | null;
-        const workspace = (body?.data?.path ?? "").replace(/[\\/]+$/, "");
-        const abs = workspace + "/" + decodeURIComponent(openTarget);
-        beat("open-param", { target: abs.slice(-40) });
-        await onOpenFile(URI.file(abs), "cli-open");
-      } catch (e) {
-        beat("open-param-fail", { err: String((e as Error)?.message ?? e).slice(0, 120) });
-        console.error("[nx-pg] ?open= 打开失败", e);
-      }
-    }
 
     // ?selftest=1：交互管线自测（合成 pointer/wheel/keyboard 事件驱动 Controller 全链路）
     if (new URLSearchParams(location.search).has("selftest")) {

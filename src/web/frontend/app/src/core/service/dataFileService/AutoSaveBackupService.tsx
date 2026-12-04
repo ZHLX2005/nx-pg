@@ -1,4 +1,5 @@
 import { Project, ProjectState, service } from "@/core/Project";
+import { SessionLease } from "@/core/service/SessionLease";
 import { appCacheDir } from "@tauri-apps/api/path";
 import { join } from "@tauri-apps/api/path";
 import { exists, writeFile, readDir, stat, remove, mkdir } from "@tauri-apps/plugin-fs";
@@ -30,6 +31,11 @@ export class AutoSaveBackupService {
    * 高频率调用的tick函数，内部实现降频操作
    */
   tick() {
+    // nx-pg：页面被其他标签页接管后（单页租约失效），绝不再写盘——
+    // 两个页面同时自动保存同一份 .prg 会互相覆盖，后写的把先写的改动吞掉。
+    // 这里不弹提示：失效遮罩已经把原因说明清楚了，再来一堆 toast 只会添乱。
+    if (!SessionLease.isActive()) return;
+
     const now = Date.now();
 
     // 检查是否达到备份间隔时间（转换为毫秒）

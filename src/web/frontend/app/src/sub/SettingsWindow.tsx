@@ -35,6 +35,9 @@ export default function SettingsPanel() {
   const [maxFps, setMaxFps] = useSetting("maxFps");
   const [deadzone, setDeadzone] = useSetting("gamepadDeadzone");
   const [wrapImageInGroup, setWrapImageInGroup] = useSetting("wrapImageInGroup");
+  const [restoreLastSession, setRestoreLastSession] = useSetting("restoreLastSession");
+  const [autoSave, setAutoSave] = useSetting("autoSave");
+  const [autoSaveInterval, setAutoSaveInterval] = useSetting("autoSaveInterval");
 
   return (
     <div className="text-foreground flex h-full flex-col gap-4 overflow-auto p-4 text-sm">
@@ -75,6 +78,44 @@ export default function SettingsPanel() {
           <span>背景网点</span>
           <Switch checked={!!showBgDots} onCheckedChange={(v) => setShowBgDots(v)} />
         </label>
+      </section>
+
+      <section className="flex flex-col gap-2">
+        <h3 className="font-semibold">启动</h3>
+        <label
+          className="flex items-center justify-between gap-4"
+          data-testid="setting-restore-last-session"
+        >
+          <span>重启后恢复上次打开的文件</span>
+          <Switch checked={!!restoreLastSession} onCheckedChange={(v) => setRestoreLastSession(v)} />
+        </label>
+        <p className="text-muted-foreground text-xs">
+          关闭后每次打开面板都停在启动页（历史文件 + 新建），不会自动打开上次的工程。
+        </p>
+      </section>
+
+      <section className="flex flex-col gap-2">
+        <h3 className="font-semibold">保存</h3>
+        <label className="flex items-center justify-between gap-4">
+          <span>自动保存</span>
+          <Switch checked={!!autoSave} onCheckedChange={(v) => setAutoSave(v)} />
+        </label>
+        <label className="flex items-center justify-between gap-4">
+          <span>自动保存间隔（秒）</span>
+          <Input
+            type="number"
+            min="1"
+            max="60"
+            className="w-24"
+            value={String(autoSaveInterval)}
+            disabled={!autoSave}
+            onChange={(e) => setAutoSaveInterval(Math.max(1, Math.min(60, Number(e.target.value) || 10)))}
+          />
+        </label>
+        <p className="text-muted-foreground text-xs">
+          只对已经保存到工作目录的文件生效（草稿没有落盘路径，需要先「保存」一次）。
+          自动保存会跳过已失效的标签页，避免多个页面互相覆盖。
+        </p>
       </section>
 
       <section className="flex flex-col gap-2">
@@ -128,7 +169,7 @@ SettingsPanel.open = (_section?: string) => {
     title: "设置",
     contextTarget: "activeResourceTab",
     children: () => <SettingsPanel />,
-    rect: new Rectangle(new Vector(80, 80), new Vector(420, 480)),
+    rect: new Rectangle(new Vector(80, 80), new Vector(460, 560)),
   });
 };
 

@@ -52,6 +52,7 @@ import type { Effects } from "@/core/service/feedbackService/effectEngine/effect
 import { StageStyleManager } from "@/core/service/feedbackService/stageStyle/StageStyleManager";
 // nx-pg：单 c 键切换左键「创建/连线」模式 + HUD 提示
 import type { LeftButtonModeSwitch } from "@/core/service/controlService/controller/concrete/LeftButtonModeSwitch";
+import { SessionLease } from "@/core/service/SessionLease";
 import { Settings } from "@/core/service/Settings";
 import type { Camera } from "@/core/stage/Camera";
 import type { Canvas } from "@/core/stage/Canvas";
@@ -333,6 +334,11 @@ export class Project extends Tab {
     // TODO: stash
   }
   async save(options: { includeThumbnail?: boolean } = {}) {
+    // nx-pg：被其他标签页接管后禁止写盘。失效页遮罩已经挡住界面按钮，
+    // 这里再守一道，防止快捷键 / 自动保存 / 游戏手柄等路径绕过遮罩把文件写花。
+    if (!SessionLease.isActive()) {
+      throw new Error("当前页面已失效（另一个标签页接管了编辑权），请刷新本页后再保存");
+    }
     if (this.isDraft || this.isCollab) {
       const path = await saveDialog({
         title: this.isDraft ? "保存草稿" : "保存协作工程",

@@ -24,11 +24,24 @@ nx-pg serve [--port <port>] [--no-open]   # 启动本地服务（默认 7888，�
 nx-pg project fs read --path <p>         # 读文件（base64 输出）
 nx-pg project fs write --path <p> --b64 <data>  # 写文件
 nx-pg recent list                        # 最近打开文件（面板使用自动同步进来）
+nx-pg session state                      # 当前哪个页面持有编辑权 + 在线页面数
+nx-pg session ping --client <id>         # 页面心跳（首次 ping 的页面接管编辑权）
+nx-pg session restore get                # 上次会话（已过滤不存在的文件）
 nx-pg canvas dag <text|--file f> [--dir lr|tb]  # md 多级列表 → 排版好的树 .prg
 nx-pg canvas export --file x.prg [--format md|json]  # .prg → 结构化输出（md 可再导回）
 nx-pg canvas active                      # 面板当前激活的 prg
 nx-pg help                                # 完整命令表
 ```
+
+## 启动页与单标签页
+
+打开面板先看到**启动页**（历史打开的文件 + 新建画布 + 设置），不再自动造一张空草稿。
+设置里可以开关「重启后恢复上次打开的文件」——关了之后每次启动都停在启动页。
+
+同一时间只允许**一个标签页**编辑：新开的页面或刷新会让旧页面失效，旧页面显示「该页面已失效」
+并停止编辑与自动保存。这样两个 tab 不会各自保存、互相覆盖。想换回来就刷新那个页面。
+
+自动保存（设置 → 保存）只对已保存到工作目录的文件生效；草稿需要先保存一次才有落盘路径。
 
 端口被占时 `serve` 先认领：端口上跑的就是本项目的面板 → 直接把它指到浏览器（不重复启动）；被别的服务占了 → 顺延到下一个空闲端口再开自己的面板。想全局关掉自动开浏览器，设 `NX_SERVE_NO_OPEN=1`（所有 nx-xx 项目通用）；`--no-open` 只关这一次。
 

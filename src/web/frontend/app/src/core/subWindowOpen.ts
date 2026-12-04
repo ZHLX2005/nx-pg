@@ -1,4 +1,5 @@
 import { Settings } from "@/core/service/Settings";
+import { store, activeResourceTabAtom } from "@/state";
 import {
   DEFAULT_SUB_WINDOW_OPEN_MODES,
   type SubWindowId,
@@ -42,9 +43,16 @@ export function resolveSubWindowOpenOptions(windowId: SubWindowId): Pick<Compone
 /**
  * Create a component tab using the user's configured open mode for this window.
  * Docked modes force canDock and disable outside/inside auto-close.
+ *
+ * 没有工程时（启动页 / 关掉最后一个文件后）降级成浮动窗：
+ * 停靠面板挂在画布区的 tab 组里，而没有工程就没有画布区可以停靠，
+ * docked 的设置 / 最近文件面板会渲染在启动页底下，等于点了没反应。
  */
 export function createSubWindow(windowId: SubWindowId, options: ComponentTabOptions): ComponentTab {
-  const openOptions = resolveSubWindowOpenOptions(windowId);
+  let openOptions = resolveSubWindowOpenOptions(windowId);
+  if (openOptions.layout === "docked" && !store.get(activeResourceTabAtom)) {
+    openOptions = { layout: "floating" };
+  }
   const docked = openOptions.layout === "docked";
   return TabWorkspace.create({
     ...options,

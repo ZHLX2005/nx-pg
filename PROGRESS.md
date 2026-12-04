@@ -925,3 +925,56 @@ reverseTreeMoveMode / textIntegerLocationAndSizeRender / showRecentFilesThumbnai
 - take-all 单消费者：多开面板时先拉到的吃掉队列（个人本机单面板主场景，不做分发）
 - 注入位置固定视野右缘+100：不检测画布外已有内容，极端场景可能叠在屏外节点上
 - headless 无法覆盖 Dialog.input 弹框交互（重命名/保存起名），真机首验项
+
+## 轮 17 完成记录 — 启动页 / 重启恢复 / 自动保存 / 单标签页租约（用户点名 4 件套）
+
+### 做了什么
+
+1. **启动页（Splash）**：`components/startup-panel.tsx`。启动不再自动建草稿——没有工程时铺一屏
+   入口页：新建画布 / 打开文件 / 历史打开的文件（前端 recent + 服务端 `/api/recent/list` 合并去重，
+   逐条 `fs.exists` 过滤死链，hover 可移除记录）/ 设置。参考 project-graph 的 WelcomeWindow 排版，
+   但去掉了「先给一张空纸」：web 版多一个空 tab 只会让人犹豫要不要关。
+2. **重启恢复**：`modules/session`（新增域）+ `core/service/SessionRestore.ts`。
+   - 页面在 tab 变化时把「当前开着的文件 + 激活项」POST `/api/session/restore`（600ms 去抖），
+     存 `.nx-pg-store/session.json`。
+   - 启动时若 `Settings.restoreLastSession`（默认开）且有记录 → 逐个 `onOpenFile` 并按记录聚焦激活项；
+     恢复前先过滤磁盘上已不存在的文件，恢复期间显示「正在恢复…」过渡页，避免启动页闪一下。
+   - `?open=` 显式参数优先于恢复（不恢复其他文件）。
+3. **自动保存**：复用原版 `AutoSaveBackupService`（tick 已接在 Tab 的 rAF 循环上），设置面板新增
+   「保存」节：自动保存开关 + 间隔（1–60s）。开关是 `Settings.autoSave` / `autoSaveInterval`。
+4. **单标签页租约**：`modules/session` + `core/service/SessionLease.ts` + App 失效遮罩。
+   - 每个页面加载时在内存里生成 clientId（刷新必然换新 id）；`/api/session/ping` 每 2.5s 一次，
+     visible/focus 时补一次即时 ping。
+   - 规则：新 clientId 首次 ping 直接接管；曾 ping 过、当前不是持有者的 id 永远返回 active:false
+     （必须刷新才能回来）；持有者 pagehide 时 release，但被踢的旧 id 不会自动复活。
+   - 失效页显示「该页面已失效」卡片 + 刷新按钮；`Project.save()` 与 `AutoSaveBackupService.tick()`
+     在失效时直接跳过——这是「避免多 tab 异步保存互相覆写」的落地。
+   - 选 HTTP 轮询而不是 SSE/WS：本地 2.5s 一次的开销可忽略，服务端零长连接状态，CLI 也能直接查。
+
+### 连带修复
+
+- **`createSubWindow` 在无工程时把 docked 面板降级为浮动窗**：设置 / 最近文件默认是 docked，
+  但没有工程就没有画布区可停靠，面板会渲染在启动页底下（点了像没反应）。降级后 z-40 浮在启动页上。
+- **`Path.name` / `Path.parent` 只按 `/` 切分**：web 版 `Path.sep` 固定 `"/"`，而 fsPath 在 Windows
+  是反斜杠 → 启动页把整条路径当文件名显示。改为同时识别 `\` 与 `/`（与参考项目 `isTauri()?sep():"/"`
+  的原意对齐）。
+- **`getVersion` 返回字面量 `__APP_VERSION__`**：vite 加 `define.__APP_VERSION__`（取 package.json），
+  shim 改为读裸标识符，启动页/欢迎窗的版本标签不再显示占位符。
+
+### 验证（headless Chrome + CDP，19 条断言全过）
+
+- 启动页：标题/按钮/历史区块存在；启动时 canvas=0（确认不再自动建草稿）；点新建 → canvas 出现且启动页消失。
+- 设置：启动页能打开设置（docked→floating 修复后可见）；含「重启后恢复上次打开的文件」「自动保存」；
+  点开关后 `restoreLastSession=false` 写入 localStorage。
+- 恢复：`?open=` 打开后上报 lastSession；另开新页面自动恢复该文件。
+- 租约：旧页面出现「该页面已失效」；刷新旧页 → 反向接管，另一页失效；服务端只有一个持有者。
+- 截图：`.tool/out/splash-startup.png` / `splash-settings.png` / `splash-expired.png`（.tool 不入库）。
+- `npx eslint .` 干净；smoke 4 modules / 28 actions；unit 40 + 新增 session 6 条全绿。
+- 构建注意：本机沙箱会拦 vite 清空 outDir，用 `npx vite build --emptyOutDir=false` 验证；
+  正式 `pnpm run build` 在正常终端不受影响。
+
+### 已知边界
+
+- 自动保存只对已落盘文件生效（草稿无路径，与桌面版语义一致）；设置面板已写明。
+- 租约状态存 .nx-pg-store/session.json，CLI 与 server 共享；服务重启后 holder 仍指向旧 id，
+  但新页面（新 id）首次 ping 会接管，无残留影响。

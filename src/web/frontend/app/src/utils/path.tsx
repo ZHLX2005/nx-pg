@@ -18,12 +18,13 @@ export class Path {
   }
 
   get parent() {
-    const parts = this.path.split(Path.sep);
-    parts.pop();
-    return new Path(parts.join(Path.sep));
+    // 同时识别 `\` 与 `/`：web 版 Path.sep 固定为 "/"，但 fsPath 来自真实文件系统
+    // （Windows 下是反斜杠），只按 "/" 切会把整条路径当成一个名字。
+    const idx = Math.max(this.path.lastIndexOf("/"), this.path.lastIndexOf("\\"));
+    return new Path(idx > 0 ? this.path.slice(0, idx) : this.path);
   }
   get name() {
-    const parts = this.path.split(Path.sep);
+    const parts = this.path.split(/[\\/]/);
     return parts[parts.length - 1];
   }
   get ext() {
