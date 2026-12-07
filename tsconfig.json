@@ -17,5 +17,6 @@
       "@/*": ["./src/web/frontend/app/src/*"]
     }
   },
-  "include": ["src/web/frontend"]
+  "include": ["src/web/frontend"],
+  "exclude": ["src/web/frontend/api"]
 }

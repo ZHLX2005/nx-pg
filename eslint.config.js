@@ -16,7 +16,18 @@ const BASE_RULES = {
 };
 
 export default defineConfig([
-  { ignores: ['src/web/public/**', 'node_modules/**', 'templates/**', 'src/web/frontend/app/**', '.tool/**', '.claude/**'] },
+  {
+    ignores: [
+      'dist/**',
+      'src/web/public/**',
+      'node_modules/**',
+      'templates/**',
+      'src/web/frontend/app/**',
+      'src/web/frontend/api/**',
+      '.tool/**',
+      '.claude/**',
+    ],
+  },
   {
     files: ['**/*.{js,mjs,jsx}'],
     languageOptions: {
@@ -27,12 +38,22 @@ export default defineConfig([
     },
     rules: BASE_RULES,
   },
+  // TS 后端：只跑分层约束（类型/未用变量交给 tsc；这里不重复造规则）
+  {
+    files: ['**/*.{ts,tsx}'],
+    languageOptions: {
+      ecmaVersion: 2023,
+      sourceType: 'module',
+      parser,
+      parserOptions: { ecmaFeatures: { jsx: true } },
+    },
+  },
 
   // ---- 分层约束（对应主文档「依赖只能向下 core ← modules ← runtime」）----
 
   {
     // core 是最底层：零业务语义的基础设施。它一旦依赖上层，分层就塌了。
-    files: ['src/core/**/*.js'],
+    files: ['src/core/**/*.{js,jsx,ts,tsx}'],
     rules: {
       'no-restricted-imports': [
         'error',
@@ -59,18 +80,25 @@ export default defineConfig([
     //   regex1  单级跳 '../X'   且 X 不是 core / web/frontend
     //   regex2  双级跳 '../../X' 且 X 不是 core / web/frontend
     // './'（模块内部）与裸包名（npm）天然不匹配，无需处理。
-    files: ['src/modules/**/*.{js,jsx}'],
+    files: ['src/modules/**/*.{js,jsx,ts,tsx}'],
     rules: {
       'no-restricted-imports': [
         'error',
         {
           patterns: [
             {
-              regex: '^\\.\\.[\\\\/](?!\\.\\.[\\\\/])(?!core[\\\\/])(?!web[\\\\/]frontend[\\\\/])',
+              regex:
+                '^\\.\\.[\\\\/](?!\\.\\.[\\\\/])(?!core[\\\\/])(?!runtime[\\\\/])(?!web[\\\\/]frontend[\\\\/])([^\\\\/]+)[\\\\/]',
               message: '模块之间不得互相依赖；共享逻辑请下沉到 core/。',
             },
             {
-              regex: '^\\.\\.[\\\\/]\\.\\.[\\\\/](?!core[\\\\/])(?!web[\\\\/]frontend[\\\\/])',
+              regex:
+                '^\\.\\.[\\\\/]\\.\\.[\\\\/](?!\\.\\.[\\\\/])(?!core[\\\\/])(?!runtime[\\\\/])(?!web[\\\\/]frontend[\\\\/])([^\\\\/]+)[\\\\/]',
+              message: '模块之间不得互相依赖；共享逻辑请下沉到 core/。',
+            },
+            {
+              regex:
+                '^\\.\\.[\\\\/]\\.\\.[\\\\/]\\.\\.[\\\\/](?!\\.\\.[\\\\/])(?!core[\\\\/])(?!runtime[\\\\/])(?!web[\\\\/]frontend[\\\\/])([^\\\\/]+)[\\\\/]',
               message: '模块之间不得互相依赖；共享逻辑请下沉到 core/。',
             },
           ],

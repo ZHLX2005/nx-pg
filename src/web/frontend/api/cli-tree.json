@@ -1,0 +1,617 @@
+{
+  "name": "",
+  "path": [],
+  "action": null,
+  "children": [
+    {
+      "name": "help",
+      "path": [
+        "help"
+      ],
+      "action": {
+        "id": "help",
+        "module": "platform",
+        "summary": "显示帮助（可跟模块名或命令组，如 nx-pg help project）",
+        "usage": "help",
+        "http": null
+      },
+      "children": []
+    },
+    {
+      "name": "serve",
+      "path": [
+        "serve"
+      ],
+      "action": {
+        "id": "serve",
+        "module": "platform",
+        "summary": "启动 Web 面板（默认 :7888；--port N 改端口；--no-open 不开浏览器；--allow-origin 收紧跨域来源；端口上已是本面板则直接打开它；NX_SERVE_NO_OPEN=1 全局不开浏览器）",
+        "usage": "serve",
+        "http": null
+      },
+      "children": []
+    },
+    {
+      "name": "version",
+      "path": [
+        "version"
+      ],
+      "action": {
+        "id": "version",
+        "module": "platform",
+        "summary": "显示版本",
+        "usage": "version",
+        "http": null
+      },
+      "children": []
+    },
+    {
+      "name": "bootstrap",
+      "path": [
+        "bootstrap"
+      ],
+      "action": null,
+      "children": [
+        {
+          "name": "show",
+          "path": [
+            "bootstrap",
+            "show"
+          ],
+          "action": {
+            "id": "home.bootstrap",
+            "module": "home",
+            "summary": "一次取齐面板启动所需的全部上下文",
+            "usage": "bootstrap show",
+            "http": "GET /api/bootstrap"
+          },
+          "children": []
+        }
+      ]
+    },
+    {
+      "name": "health",
+      "path": [
+        "health"
+      ],
+      "action": {
+        "id": "home.health",
+        "module": "home",
+        "summary": "自检：存储可读、命令表可生成",
+        "usage": "health",
+        "http": "GET /api/health"
+      },
+      "children": []
+    },
+    {
+      "name": "routes",
+      "path": [
+        "routes"
+      ],
+      "action": {
+        "id": "home.routes",
+        "module": "home",
+        "summary": "列出 CLI 命令与 HTTP 路由的对照表",
+        "usage": "routes",
+        "http": "GET /api/routes"
+      },
+      "children": []
+    },
+    {
+      "name": "skill",
+      "path": [
+        "skill"
+      ],
+      "action": null,
+      "children": [
+        {
+          "name": "get",
+          "path": [
+            "skill",
+            "get"
+          ],
+          "action": {
+            "id": "home.skillGet",
+            "module": "home",
+            "summary": "导出 skill 上下文（prefix + 文档 + install 状态，供外部 agent 复制）",
+            "usage": "skill get",
+            "http": null
+          },
+          "children": []
+        },
+        {
+          "name": "install",
+          "path": [
+            "skill",
+            "install"
+          ],
+          "action": {
+            "id": "home.skillInstall",
+            "module": "home",
+            "summary": "把随包 skill 装到 ~/.claude/skills（--all 一次装齐全部并直接覆盖）",
+            "usage": "skill install",
+            "http": "POST /api/skill/install"
+          },
+          "children": []
+        }
+      ]
+    },
+    {
+      "name": "store",
+      "path": [
+        "store"
+      ],
+      "action": null,
+      "children": [
+        {
+          "name": "path",
+          "path": [
+            "store",
+            "path"
+          ],
+          "action": {
+            "id": "home.store",
+            "module": "home",
+            "summary": "显示存储路径（可用环境变量覆盖）",
+            "usage": "store path",
+            "http": "GET /api/store"
+          },
+          "children": []
+        }
+      ]
+    },
+    {
+      "name": "session",
+      "path": [
+        "session"
+      ],
+      "action": null,
+      "children": [
+        {
+          "name": "ping",
+          "path": [
+            "session",
+            "ping"
+          ],
+          "action": {
+            "id": "session.ping",
+            "module": "session",
+            "summary": "页面心跳：申请/确认独占编辑权（首次 ping 的页面接管）",
+            "usage": "session ping",
+            "http": "POST /api/session/ping"
+          },
+          "children": []
+        },
+        {
+          "name": "release",
+          "path": [
+            "session",
+            "release"
+          ],
+          "action": {
+            "id": "session.release",
+            "module": "session",
+            "summary": "页面卸载时释放独占编辑权（只有持有者能释放）",
+            "usage": "session release",
+            "http": "POST /api/session/release"
+          },
+          "children": []
+        },
+        {
+          "name": "restore",
+          "path": [
+            "session",
+            "restore"
+          ],
+          "action": null,
+          "children": [
+            {
+              "name": "get",
+              "path": [
+                "session",
+                "restore",
+                "get"
+              ],
+              "action": {
+                "id": "session.restore.get",
+                "module": "session",
+                "summary": "读取上次会话（已过滤掉磁盘上不存在的文件）",
+                "usage": "session restore get",
+                "http": "GET /api/session/restore"
+              },
+              "children": []
+            },
+            {
+              "name": "set",
+              "path": [
+                "session",
+                "restore",
+                "set"
+              ],
+              "action": {
+                "id": "session.restore.set",
+                "module": "session",
+                "summary": "记录当前打开的文件列表与激活项（面板在 tab 变化时上报）",
+                "usage": "session restore set",
+                "http": "POST /api/session/restore"
+              },
+              "children": []
+            }
+          ]
+        },
+        {
+          "name": "state",
+          "path": [
+            "session",
+            "state"
+          ],
+          "action": {
+            "id": "session.state",
+            "module": "session",
+            "summary": "查看当前编辑权持有者与在线页面数",
+            "usage": "session state",
+            "http": "GET /api/session/state"
+          },
+          "children": []
+        }
+      ]
+    },
+    {
+      "name": "project",
+      "path": [
+        "project"
+      ],
+      "action": null,
+      "children": [
+        {
+          "name": "fs",
+          "path": [
+            "project",
+            "fs"
+          ],
+          "action": null,
+          "children": [
+            {
+              "name": "exists",
+              "path": [
+                "project",
+                "fs",
+                "exists"
+              ],
+              "action": {
+                "id": "project.fs.exists",
+                "module": "project",
+                "summary": "判断路径是否存在",
+                "usage": "project fs exists",
+                "http": "GET /api/project/fs/exists"
+              },
+              "children": []
+            },
+            {
+              "name": "mkdir",
+              "path": [
+                "project",
+                "fs",
+                "mkdir"
+              ],
+              "action": {
+                "id": "project.fs.mkdir",
+                "module": "project",
+                "summary": "建目录（递归）",
+                "usage": "project fs mkdir",
+                "http": "POST /api/project/fs/mkdir"
+              },
+              "children": []
+            },
+            {
+              "name": "read",
+              "path": [
+                "project",
+                "fs",
+                "read"
+              ],
+              "action": {
+                "id": "project.fs.read",
+                "module": "project",
+                "summary": "读取 .prg / 任意文件字节（query: path）",
+                "usage": "project fs read",
+                "http": "GET /api/project/fs/read"
+              },
+              "children": []
+            },
+            {
+              "name": "readdir",
+              "path": [
+                "project",
+                "fs",
+                "readdir"
+              ],
+              "action": {
+                "id": "project.fs.readdir",
+                "module": "project",
+                "summary": "列目录条目（path 可选；空 = 工作目录）",
+                "usage": "project fs readdir",
+                "http": "GET /api/project/fs/readdir"
+              },
+              "children": []
+            },
+            {
+              "name": "remove",
+              "path": [
+                "project",
+                "fs",
+                "remove"
+              ],
+              "action": {
+                "id": "project.fs.remove",
+                "module": "project",
+                "summary": "删除文件或目录（递归）",
+                "usage": "project fs remove",
+                "http": "POST /api/project/fs/remove"
+              },
+              "children": []
+            },
+            {
+              "name": "rename",
+              "path": [
+                "project",
+                "fs",
+                "rename"
+              ],
+              "action": {
+                "id": "project.fs.rename",
+                "module": "project",
+                "summary": "重命名 / 移动",
+                "usage": "project fs rename",
+                "http": "POST /api/project/fs/rename"
+              },
+              "children": []
+            },
+            {
+              "name": "write",
+              "path": [
+                "project",
+                "fs",
+                "write"
+              ],
+              "action": {
+                "id": "project.fs.write",
+                "module": "project",
+                "summary": "写入字节（body: { path, b64 }）",
+                "usage": "project fs write",
+                "http": "POST /api/project/fs/write"
+              },
+              "children": []
+            }
+          ]
+        },
+        {
+          "name": "workspace",
+          "path": [
+            "project",
+            "workspace"
+          ],
+          "action": {
+            "id": "project.workspace",
+            "module": "project",
+            "summary": "返回工作目录（workspace root）",
+            "usage": "project workspace",
+            "http": "GET /api/project/workspace"
+          },
+          "children": []
+        }
+      ]
+    },
+    {
+      "name": "recent",
+      "path": [
+        "recent"
+      ],
+      "action": null,
+      "children": [
+        {
+          "name": "add",
+          "path": [
+            "recent",
+            "add"
+          ],
+          "action": {
+            "id": "project.recent.add",
+            "module": "project",
+            "summary": "添加最近打开的文件（path 必填）",
+            "usage": "recent add",
+            "http": "POST /api/recent/add"
+          },
+          "children": []
+        },
+        {
+          "name": "list",
+          "path": [
+            "recent",
+            "list"
+          ],
+          "action": {
+            "id": "project.recent.list",
+            "module": "project",
+            "summary": "列出最近打开的 .prg 文件",
+            "usage": "recent list",
+            "http": "GET /api/recent/list"
+          },
+          "children": []
+        },
+        {
+          "name": "remove",
+          "path": [
+            "recent",
+            "remove"
+          ],
+          "action": {
+            "id": "project.recent.remove",
+            "module": "project",
+            "summary": "从最近文件列表删除一条",
+            "usage": "recent remove",
+            "http": "POST /api/recent/remove"
+          },
+          "children": []
+        }
+      ]
+    },
+    {
+      "name": "canvas",
+      "path": [
+        "canvas"
+      ],
+      "action": null,
+      "children": [
+        {
+          "name": "active",
+          "path": [
+            "canvas",
+            "active"
+          ],
+          "action": {
+            "id": "canvas.active.get",
+            "module": "canvas",
+            "summary": "查看主面板当前激活的 prg（前端上报；未上报时返回空）",
+            "usage": "canvas active",
+            "http": "GET /api/canvas/active"
+          },
+          "children": [
+            {
+              "name": "report",
+              "path": [
+                "canvas",
+                "active",
+                "report"
+              ],
+              "action": {
+                "id": "canvas.active.set",
+                "module": "canvas",
+                "summary": "上报主面板当前激活的 prg（前端自动调用；body: { path, name }）",
+                "usage": "canvas active report",
+                "http": "POST /api/canvas/active"
+              },
+              "children": []
+            }
+          ]
+        },
+        {
+          "name": "dag",
+          "path": [
+            "canvas",
+            "dag"
+          ],
+          "action": {
+            "id": "canvas.dag",
+            "module": "canvas",
+            "summary": "提交 md 多级列表 → 生成排版好的树 .prg（--- 分隔多块 dag；单行 = 独立节点）",
+            "usage": "canvas dag",
+            "http": "POST /api/canvas/dag"
+          },
+          "children": []
+        },
+        {
+          "name": "export",
+          "path": [
+            "canvas",
+            "export"
+          ],
+          "action": {
+            "id": "canvas.export",
+            "module": "canvas",
+            "summary": "读 .prg 结构化输出（--format md 层级文本可再导回；--format json 全量数据）",
+            "usage": "canvas export",
+            "http": "POST /api/canvas/export"
+          },
+          "children": []
+        },
+        {
+          "name": "inject",
+          "path": [
+            "canvas",
+            "inject"
+          ],
+          "action": {
+            "id": "canvas.inject",
+            "module": "canvas",
+            "summary": "把 md 树注入面板当前打开的画布（不落盘；队列制，前端自动拉取）",
+            "usage": "canvas inject",
+            "http": "POST /api/canvas/inject"
+          },
+          "children": [
+            {
+              "name": "fetch",
+              "path": [
+                "canvas",
+                "inject",
+                "fetch"
+              ],
+              "action": {
+                "id": "canvas.inject.fetch",
+                "module": "canvas",
+                "summary": "取走注入队列全部条目（take-all；前端轮询调用）",
+                "usage": "canvas inject fetch",
+                "http": "GET /api/canvas/inject"
+              },
+              "children": []
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "system",
+      "path": [
+        "system"
+      ],
+      "action": null,
+      "children": [
+        {
+          "name": "exec",
+          "path": [
+            "system",
+            "exec"
+          ],
+          "action": {
+            "id": "system.exec",
+            "module": "system",
+            "summary": "执行本机 shell 命令（浏览器不能直接执行，由本机服务代劳）",
+            "usage": "system exec",
+            "http": "POST /api/system/exec"
+          },
+          "children": []
+        },
+        {
+          "name": "open",
+          "path": [
+            "system",
+            "open"
+          ],
+          "action": {
+            "id": "system.open",
+            "module": "system",
+            "summary": "用系统默认程序打开本地文件 / 目录（浏览器不允许，由本机服务代劳）",
+            "usage": "system open",
+            "http": "POST /api/system/open"
+          },
+          "children": []
+        },
+        {
+          "name": "url-title",
+          "path": [
+            "system",
+            "url-title"
+          ],
+          "action": {
+            "id": "system.urlTitle",
+            "module": "system",
+            "summary": "抓取网页标题（粘贴 URL 时自动补全标题用）",
+            "usage": "system url-title",
+            "http": "GET /api/system/url-title"
+          },
+          "children": []
+        }
+      ]
+    }
+  ]
+}

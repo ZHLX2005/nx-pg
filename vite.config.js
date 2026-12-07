@@ -101,7 +101,7 @@ export default defineConfig({
     },
   },
   build: {
-    outDir: '../public',
+    outDir: '../../../dist/web/public',
     emptyOutDir: true,
     chunkSizeWarningLimit: 4096,
     target: 'es2022',
@@ -121,7 +121,7 @@ export default defineConfig({
     port: 7885,
     proxy: {
       '/api': {
-        target: 'http://127.0.0.1:7888',
+        target: `http://127.0.0.1:${Number(process.env.NX_PG_PORT) || 7888}`,
         bypass: (req) => shouldServeLocally(req.url),
       },
     },

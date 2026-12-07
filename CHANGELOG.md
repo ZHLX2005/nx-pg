@@ -4,6 +4,14 @@
 
 ### Changed
 
+- **后端迁移到 TypeScript**：`src/{core,modules,runtime}` 全部改为 `.ts`；每条 action 是
+  `ActionBase` 子类 + zod input，用 `@action` 同时声明 CLI 与 HTTP 路由。
+- **接入生成器**：`pnpm gen` 扫描 `modules/*/actions/`，生成 `_manifest.generated.ts` 与
+  `src/web/frontend/api/client.generated.ts`（typed client）。
+- **构建与打包**：`pnpm build` = gen + `tsc -b tsconfig.node.json` + vite；后端输出 `dist/`，
+  前端输出 `dist/web/public/`；`bin/pg.mjs` 从 `dist` 运行，发布包只带 `dist / bin / assets`。
+- **存储层 TS 化**：保留多文件 JSON store（session / recent / canvas-active / inject-queue /
+  project-settings），原子写 + mtime 失效；`NX_PG_STORE_DIR` / `--store` 覆盖不变。
 - **动作区改为节点内卡片**：与 project-graph 的链接节点一致——正文在上、虚线分界、目标在下
   （本地路径 / 网址 / `!` 命令）。动作区算进节点矩形，双击时命中节点本身，不再穿透到空白画布
   新建块；双击正文仍然是进入编辑。

@@ -1232,3 +1232,44 @@ reverseTreeMoveMode / textIntegerLocationAndSizeRender / showRecentFilesThumbnai
 - 如果 `serve` 跑在无桌面会话（服务 / 后台会话）里，spawn 能成功但窗口不会出现在用户桌面；
   此时 toast 仍显示「已交给系统打开」，需要在交互式终端启动 `nx-pg serve`。
 - `/n,<path>` 语法对路径里的逗号不友好（Windows Explorer 的参数格式限制），极少见。
+
+## 轮 25 完成记录 — 后端迁移 TypeScript + action/gen 骨架（用户点名）
+
+### 目标
+
+参考 `nx-nx/templates/server-cli-web`（TS 版骨架），把后端从对象字面量 action 迁到
+**ActionBase 子类 + zod input + @action 装饰器**，接 gen-actions / gen-api-client，
+前后端彻底分离（后端 `dist/`，前端 `dist/web/public/`）。
+
+### 做了什么
+
+- **runtime 换成模板版**：`action-base` / `action-decorator` / `container` / `types/module` /
+  `registry` / `spec` / `zod-bridge` / `codegen` / `api` / `cli` / `server` / `help` / `cors`。
+  CLI 与 HTTP 都走 zod 归一化 + 校验；`@action` 元数据挂方法函数（WeakMap）。
+- **core TS 化**：errors / brand / events / open / serve-port / paths / store / workspace。
+  存储保留原有的多文件 JSON 布局（session / recent / canvas-active / inject-queue /
+  project-settings），重写为 `FileStore`：原子写 + mtime 失效 + `NX_PG_STORE_DIR`/`--store`。
+- **模块 action 化**：platform（serve/help/version）、home（6）、project（11）、canvas（6）、
+  session（5）、system（3），共 34 条 action；每条一个类 + zod schema。原业务逻辑原样搬进类里。
+- **生成器**：`scripts/gen-actions.mjs` 扫 `modules/*/actions/*.ts` 生成 `_manifest.generated.ts`；
+  `scripts/gen-api-client.mjs` 生成 `src/web/frontend/api/client.generated.ts` + `cli-tree.json`。
+- **构建/打包**：`pnpm build = gen + tsc -b tsconfig.node.json + vite`；后端 `dist/`、
+  前端 `dist/web/public/`；`bin/pg.mjs` 从 dist 运行；`package.json` 的 main/types/exports/files
+  同步切换；`.gitignore` 加 `dist/`。
+- **安全性保留**：template 的 CORS 默认放行全部来源；nx-pg 在 `ApiRouter.handle` 里保留了
+  旧的「非 GET/HEAD 且 Origin 不是本机 → 403」校验（否则任意网页可 POST `/api/system/exec`）。
+
+### 验证
+
+- `tsc -b tsconfig.node.json` 零错误；`pnpm gen` 34 个 action 类。
+- `pnpm test`：lint + build + smoke（6 modules / 34 actions）+ unit 69/69 全绿。
+- dist 入口实测：`node bin/pg.mjs version/help/routes/system open --dry/system exec --dry` 正常；
+  `serve` 起在 7897，`/api/bootstrap`、静态 `index.html`、session ping、recent list 均正常；
+  Origin 守卫实测：`Origin: https://evil.example` → 403，本机 Origin → 200。
+- headless Chrome 打开面板：无运行时异常，启动页/画布正常（恢复上次会话）。
+
+### 已知边界
+
+- 前端未接生成 client：`client.generated.ts` 已生成但现有 shims 仍用直连 fetch（下一步可切）。
+- 存储仍是多文件 JSON（未升 SQLite）；`--allow-origin` 只是 CORS 响应头，非 GET 请求仍只认本机 Origin。
+- `tsconfig.json` 是 web 配置，生成 client 目录已 exclude（避免把 node 侧类型拖进浏览器 tsc）。

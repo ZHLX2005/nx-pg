@@ -36,3 +36,5 @@ src/web/public/
 .claude/settings.local.json
 Agent.md
 PENDING.md
+# TS 后端构建产物
+dist/

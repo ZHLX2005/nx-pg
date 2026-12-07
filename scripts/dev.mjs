@@ -92,7 +92,7 @@ if (!ready) {
   );
 }
 
-start('serve', [join(ROOT, 'bin', 'pg.mjs'), 'serve', '--no-open'], {
+start('serve', ['--import', 'tsx', join(ROOT, 'src', 'runtime', 'cli.ts'), 'serve', '--no-open', '--port', String(BACKEND_PORT)], {
   NX_PG_PORT: String(BACKEND_PORT),
 });
 

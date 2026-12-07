@@ -17,6 +17,23 @@ pnpm run dev
 
 启动后浏览器打开 `http://127.0.0.1:7888/`。详情、目录结构、设计意图见仓库内 `PROGRESS.md`（项目随迁移进度持续更新）。
 
+## 开发（TypeScript 后端）
+
+后端源码在 `src/{core,modules,runtime}`，全部是 `.ts`。每条 action 是
+`ActionBase` 子类 + zod input，用 `@action({ id, cli, http, input })` 一处声明；
+CLI 命令表、HTTP 路由表与前端 typed client 都由这一份声明派生。
+
+```bash
+pnpm gen      # 扫描 modules/*/actions/，生成 action 清单与前端 typed client
+pnpm build    # gen + tsc（dist/）+ vite（dist/web/public）
+pnpm dev      # tsx 直跑后端源码 + vite，改码即生效
+pnpm test     # lint + build + smoke + unit
+```
+
+- 构建产物：`dist/`（Node 后端）与 `dist/web/public/`（前端）；`bin/pg.mjs` 从 `dist` 运行。
+- 存储仍是多文件 JSON（`NX_PG_STORE_DIR` 默认仓库根 `.nx-pg-store/`），
+  CLI 与 server 共享同一份目录；`--store` 可临时覆盖。
+
 ## 命令
 
 ```bash

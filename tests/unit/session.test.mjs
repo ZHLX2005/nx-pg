@@ -69,9 +69,9 @@ test('上次会话：写入 → 读取（过滤掉不存在的文件）', async 
 });
 
 test('输入校验：session.ping 缺 client 时报参数错误', async () => {
-  const { applySpec } = await import('../../src/runtime/spec.js');
+  const { parseZodChannel } = await import('../../src/runtime/cli.js');
   const action = session.actions.find((a) => a.id === 'session.ping');
-  assert.throws(() => applySpec(action, {}), /用法:.*--client/);
+  assert.throws(() => parseZodChannel(action, []), /用法:.*client/);
 });
 
 test('cleanup', () => {
