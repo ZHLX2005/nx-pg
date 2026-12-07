@@ -148,7 +148,6 @@ export const ProjectTabs = memo(function ProjectTabs({
       data-pg-tab-group-bar-id={groupId}
       className={cn(
         "scrollbar-hide hover:bg-primary/20 z-10 flex h-4 overflow-x-auto whitespace-nowrap transition-colors hover:opacity-100 sm:h-6 sm:gap-1",
-        isClassroomMode && "opacity-0",
       )}
       onScroll={handleScroll}
     >

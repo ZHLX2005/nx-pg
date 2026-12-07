@@ -514,9 +514,9 @@ export const allKeyBinds: KeyBindItem[] = [
     when: whenAlways,
     onPress: async () => {
       if (Settings.isClassroomMode) {
-        toast.info("已经退出专注模式，点击一下更新状态");
+        toast.info("已退出专注模式");
       } else {
-        toast.info("进入专注模式，点击一下更新状态");
+        toast.info("已进入专注模式（菜单 / 工具栏隐藏，文件标签与状态栏保持可见；F5 退出）");
       }
       Settings.isClassroomMode = !Settings.isClassroomMode;
     },

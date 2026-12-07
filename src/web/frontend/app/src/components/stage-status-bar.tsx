@@ -12,9 +12,7 @@
 // 4Hz 定时器只读字段、不碰渲染管线，是这里唯一不改变原行为的选择。
 import { Project } from "@/core/Project";
 import { cn } from "@/utils/cn";
-import { useAtomValue } from "jotai";
 import { useEffect, useState } from "react";
-import { isClassroomModeAtom } from "@/state";
 
 /** 轮询间隔。1Hz 太跳（fps 要读秒级累计），10Hz 又白烧 CPU；4Hz 兼顾两者。 */
 const POLL_INTERVAL_MS = 250;
@@ -69,14 +67,7 @@ function StatItem({ label, value }: { label: string; value: string }) {
 }
 
 export default function StageStatusBar({ project, maxFps }: { project: Project; maxFps: number }) {
-  const isClassroomMode = useAtomValue(isClassroomModeAtom);
-  // 惰性初始化：首帧就有值，渲染期间读 stats 不用判空。
-  // 这里刻意**不用** project.isRunning 当渲染门槛 —— isRunning 只表示 rAF 循环
-  // 是否在跑，而画布本来就要等鼠标移入才 loop()（Canvas.tsx 的 mousemove 监听）。
-  // 若拿它当门槛，React 的子组件 effect 先于父组件 effect 执行，App.tsx 里
-  // Settings.watch("pauseRenderWhenTabUnfocused") 触发的 activeResourceTab.loop()
-  // 尚未跑完，状态栏首帧就会判 false → 永久返回 null，整轮功能等于没上线。
-  // fps 是「上一次统计值」，画布暂停时它冻结 60 属于合理语义（渲染确实停着）。
+  // 专注模式下也保持可见：用户看「节点 / 连线 / 缩放」时不该需要悬浮。
   const [stats, setStats] = useState<StageStats>(() => readStats(project));
 
   useEffect(() => {
@@ -94,7 +85,7 @@ export default function StageStatusBar({ project, maxFps }: { project: Project; 
       // 带 ! 提升到 (0,2,0) 以上才稳定生效（状态栏是纯展示，任何情况下都不该拦画布）。
       className={cn(
         "bg-popover/95 supports-backdrop-blur:bg-popover/80 border-border/50 text-muted-foreground pointer-events-none! absolute bottom-2 left-2 z-10 flex items-center gap-3 rounded-lg border px-2.5 py-1 text-xs shadow-xl backdrop-blur-md transition-opacity",
-        isClassroomMode ? "opacity-0" : "opacity-60 hover:opacity-100",
+        "opacity-80 hover:opacity-100",
       )}
     >
       <StatItem label="缩放" value={formatScale(stats.scale)} />

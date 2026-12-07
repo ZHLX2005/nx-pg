@@ -32,6 +32,7 @@ const THEME_OPTIONS = Themes.builtinThemes.map((t) => ({ id: t.metadata.id, labe
 export default function SettingsPanel() {
   const [theme, setTheme] = useSetting("theme");
   const [showBgDots, setShowBgDots] = useSetting("showBackgroundDots");
+  const [classroomMode, setClassroomMode] = useSetting("isClassroomMode");
   const [maxFps, setMaxFps] = useSetting("maxFps");
   const [deadzone, setDeadzone] = useSetting("gamepadDeadzone");
   const [wrapImageInGroup, setWrapImageInGroup] = useSetting("wrapImageInGroup");
@@ -78,6 +79,17 @@ export default function SettingsPanel() {
           <span>背景网点</span>
           <Switch checked={!!showBgDots} onCheckedChange={(v) => setShowBgDots(v)} />
         </label>
+      </section>
+
+      <section className="flex flex-col gap-2">
+        <h3 className="font-semibold">界面</h3>
+        <label className="flex items-center justify-between gap-4">
+          <span>专注模式（隐藏菜单 / 工具栏）</span>
+          <Switch checked={!!classroomMode} onCheckedChange={(v) => setClassroomMode(v)} />
+        </label>
+        <p className="text-muted-foreground text-xs">
+          开启后只隐藏菜单与工具栏；文件标签和画布状态栏保持可见。F5 也可切换。
+        </p>
       </section>
 
       <section className="flex flex-col gap-2">

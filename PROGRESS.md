@@ -1304,3 +1304,34 @@ Shell.Application 检查发现：每次双击都**真的多了一个 Explorer �
   需在交互式终端启动 serve。
 - 置前依赖 PowerShell 5.1 的 `Add-Type`（Windows 自带）；被安全策略拦截时静默失败，
   窗口仍会打开、只是可能仍在后台。
+
+## 轮 27 完成记录 — 反馈：左上角文字自动隐去（用户点名）
+
+### 诊断
+
+不是 bug，是 **专注模式（classroom mode，F5 切换）**。它把 App 顶栏、标签栏、状态栏、
+右侧工具栏都打了 `opacity-0`；其中标签栏带 `hover:opacity-100`，所以用户要悬浮才看得到
+prg 文件名。另外 App 里只有 `useEffect(..., [Settings.isClassroomMode])`——Settings 是 Proxy，
+直接读值不会订阅变化，所以切换后 UI 要「点一下」才刷新（toast 文案也写着「点击一下更新状态」）。
+
+### 修复
+
+- `App.tsx`：先用当前值初始化 atom，再 `Settings.watch("isClassroomMode", …)` 订阅；
+  F5 / 设置开关即时生效。
+- `ProjectTabs.tsx`：去掉 `isClassroomMode && "opacity-0"`，专注模式下文件标签始终可见。
+- `stage-status-bar.tsx`：去掉专注模式的 `opacity-0`，状态栏始终可见（不透明度 0.8，悬浮 1）。
+- `SettingsWindow.tsx`：新增「界面 → 专注模式」开关，说明只隐藏菜单/工具栏。
+- F5 toast 文案改为「已进入专注模式（菜单 / 工具栏隐藏，文件标签与状态栏保持可见；F5 退出）」。
+
+### 验证
+
+- 前端构建通过；CDP 把 `isClassroomMode=true` 写入 localStorage 后刷新：
+  标签栏 opacity=1、状态栏 opacity=0.8、顶栏（菜单）opacity=0；截图确认左上角 `nx-pg.prg`
+  与左下角「节点/连线/缩放」都可见，菜单隐藏。
+- `pnpm test` 全绿（后端未改）。
+
+### 已知边界
+
+- 专注模式仍会隐藏顶部菜单与右侧工具栏（这是该模式的本意）；设置面板里的开关可随时退出。
+- 用户的旧 localStorage 仍保留 `isClassroomMode=true` —— 新版本下标签/状态已可见，
+  如果想完全退出专注模式，在设置里关掉或按 F5。

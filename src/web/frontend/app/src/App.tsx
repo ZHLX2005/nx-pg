@@ -196,8 +196,13 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    setIsClassroomMode(Settings.isClassroomMode);
-  }, [Settings.isClassroomMode]);
+    // 先取一次当前值（watch 是否立即回调由实现决定，不能假设），再订阅后续变化。
+    // 用 watch 而不是把 Settings 值塞进依赖数组：Settings 是 Proxy，直接读值
+    // 不会让 React 订阅变化——之前的写法要再点一下界面才会刷新（toast 里那句
+    // 「点击一下更新状态」就是这个 bug 的补丁）。watch 让 F5 / 设置开关即时生效。
+    setIsClassroomMode(Boolean(Settings.isClassroomMode));
+    return Settings.watch("isClassroomMode", (v) => setIsClassroomMode(Boolean(v)));
+  }, [setIsClassroomMode]);
 
   useEffect(() => {
     const updateTabRenderLoops = () => {
