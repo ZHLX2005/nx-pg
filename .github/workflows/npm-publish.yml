@@ -61,6 +61,18 @@ jobs:
 
       - name: 发布
         if: steps.check.outputs.published == 'false'
-        run: npm publish --provenance --access public
+        run: |
+          set +e
+          out=$(npm publish --provenance --access public 2>&1)
+          code=$?
+          printf '%s\n' "$out"
+          if [ $code -eq 0 ]; then exit 0; fi
+          # registry 传播有延迟：前面的 npm view 可能把刚发布的版本误判成“未发布”。
+          # 并发发布冲突（409 / Cannot publish over）说明版本已经存在，视为成功。
+          if printf '%s' "$out" | grep -Eq 'E409|Cannot publish over'; then
+            echo "::warning::版本已存在（并发发布 / registry 传播延迟），按成功处理"
+            exit 0
+          fi
+          exit $code
         env:
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
