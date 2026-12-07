@@ -2,28 +2,35 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  EXEC_PREFIX,
+  EXEC_PREFIXES,
   findTextNodeAction,
   normalizeCommandText,
   parseCommandLine,
   shortCommand,
 } from '../../src/web/frontend/app/src/utils/textNodeAction.js';
 
-test('EXEC_PREFIX 是全角叹号', () => {
-  assert.equal(EXEC_PREFIX, '！');
+test('EXEC_PREFIXES 同时支持半角与全角叹号', () => {
+  assert.deepEqual(EXEC_PREFIXES, ['!', '！']);
 });
 
-test('parseCommandLine: 全角叹号开头，全角标点转半角', () => {
+test('parseCommandLine: 半角 / 全角叹号都认，全角标点转半角', () => {
   assert.deepEqual(parseCommandLine('！start cmd /K “cd /d d：”'), {
     kind: 'exec',
     command: 'start cmd /K "cd /d d:"',
     label: '执行 start cmd /K "cd /d d:"',
   });
-  // 半角 ! 不认，避免普通感叹句被当成命令
-  assert.equal(parseCommandLine('!dir'), null);
+  // 程序员常用半角
+  assert.deepEqual(parseCommandLine('!start cmd /K "cd /d d:"'), {
+    kind: 'exec',
+    command: 'start cmd /K "cd /d d:"',
+    label: '执行 start cmd /K "cd /d d:"',
+  });
+  assert.equal(parseCommandLine('!dir').command, 'dir');
   assert.equal(parseCommandLine('！'), null);
-  assert.equal(parseCommandLine('！   '), null);
+  assert.equal(parseCommandLine('!   '), null);
   assert.equal(parseCommandLine('普通文字'), null);
+  // 不在行首的叹号不算（Hello! 不是命令）
+  assert.equal(parseCommandLine('Hello!'), null);
 });
 
 test('normalizeCommandText: 只换全角标点，中文实参保持原样', () => {

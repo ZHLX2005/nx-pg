@@ -1094,9 +1094,9 @@ reverseTreeMoveMode / textIntegerLocationAndSizeRender / showRecentFilesThumbnai
 
 ### 做了什么
 
-- **动作模型扩展**（`utils/textNodeAction.js`）：把「本地路径 → 打开」「`！命令` → 执行」统一成
-  `findTextNodeAction`，逐行取第一条命中。命令标识只认**全角 `！`**；半角 `!` 有意不认，
-  避免「!important」这类普通感叹句被误执行。
+- **动作模型扩展**（`utils/textNodeAction.js`）：把「本地路径 → 打开」「`!命令` / `！命令` → 执行」
+  统一成 `findTextNodeAction`，逐行取第一条命中。命令标识**半角 `!` 与全角 `！` 都认**
+  （程序员一般用半角）；代价是行首以 `!` 开头的普通文字也会被当成命令。
 - **全角标点归一**：中文输入法带出的 `“” ‘ ’ ： ； ， （ ） ／ ＼ ＝` 转成半角，
   中文 / 字母 / 数字等实参保持原样——用户示例 `！start cmd /K “cd /d d：”` 能直接跑。
 - **渲染**：沿用节点下方链接模板，命令链接用琥珀色区分；文案「执行 <命令摘要>」（40 字截断），
@@ -1127,5 +1127,6 @@ reverseTreeMoveMode / textIntegerLocationAndSizeRender / showRecentFilesThumbnai
 - 命令是 fire-and-forget：不返回 stdout / 退出码，长驻命令（cmd 窗口、dev server）不会阻塞面板。
 - 命令在**服务进程的 cwd**（启动 `serve` 的目录）下执行，不是工程目录；需要切目录请写
   `cd /d <dir> && ...` 或用 `start cmd /K "cd /d <dir>"`。
-- 安全边界沿用 `/api/system/*`：只绑 127.0.0.1、非 GET 校验 Origin；但画布文字一旦写上 `！`，
-  双击即执行——这是该功能的明确语义，不做二次确认。
+- 安全边界沿用 `/api/system/*`：只绑 127.0.0.1、非 GET 校验 Origin；但画布文字一旦在行首写上
+  `!` / `！`，双击即执行——这是该功能的明确语义，不做二次确认。
+- 行首以 `!` 开头的普通文字会被当成命令（支持半角标识符的代价），例如 `!important`。
