@@ -10,7 +10,13 @@ import {
 import { Settings } from "@/core/service/Settings";
 import { TextNode } from "@/core/stage/stageObject/entity/TextNode";
 import { getTextSize } from "@/utils/font";
-import { getTextNodeActionLayout } from "@/utils/textNodeActionLayout";
+import {
+  fitActionText,
+  getActionFontSize,
+  getActionStripRect,
+  getActionTextAnchor,
+  getTextNodeAction,
+} from "@/utils/textNodeActionLayout";
 import { formatKeyBindSequenceToString } from "@/utils/keyDisplay";
 import { Color, colorInvert, Vector } from "@graphif/data-structures";
 import { Rectangle } from "@graphif/shapes";
@@ -167,55 +173,75 @@ export class TextNodeRenderer {
       //   }
       // }
     }
-    // 文字是本地路径 / `！命令` 时，在节点下方补一条显式的动作链接。
-    // 不做隐形转换：节点文字原样保留，双击节点仍然是进入编辑（原有手势），
-    // 只有双击这条链接才打开路径或执行命令——两者命中区不重叠。
+    // 文字是本地路径 / 网页 / `!命令` 时，在节点底部画动作条（上正文、下可双击的动作）。
+    // 动作条已在 TextNode 的矩形里，双击它命中节点本身，不会穿透到空白画布上新建节点。
     this.renderNodeAction(node);
   }
 
   /**
-   * 渲染节点下方的动作链接（「打开 xxx」/「执行 xxx」）。
-   *
-   * 链接画在节点下方而不是节点内部：auto 节点的高度刚好等于文字 + 内边距，
-   * 内部没有空间；画在外面也就不用为了这条链接去改节点尺寸（那会污染 .prg）。
+   * 渲染节点底部的动作条：虚线分界 + 可双击的目标（路径 / 网址 / 命令）。
+   * 视觉对齐 project-graph 的 UrlNode（标题在上、URL 在下、中间虚线）。
    */
   private renderNodeAction(node: TextNode) {
     if (node.isEditing) return;
-    const layout = getTextNodeActionLayout(node);
-    if (!layout) return;
+    const action = getTextNodeAction(node);
+    const strip = getActionStripRect(node);
+    if (!action || !strip) return;
 
     const scale = this.project.camera.currentScale;
     // 与正文用同一个「缩得太小就不画」的阈值，避免远处一片小字糊在画布上
     if (node.getFontSize() * scale <= Settings.ignoreTextNodeTextRenderLessThanFontSize) return;
 
-    const anchorView = this.project.renderer.transformWorld2View(layout.anchor);
-    const fontSizeView = layout.fontSize * scale;
+    const textColor =
+      node.color.a === 1
+        ? colorInvert(node.color)
+        : colorInvert(this.project.stageStyleManager.currentStyle.Background);
     const hovered = this.hoveredActionNodeUuid === node.uuid;
-    // 打开路径用蓝色；执行命令用琥珀色，避免把「会跑东西」的链接看成普通链接
-    const color =
-      layout.action.kind === "exec"
-        ? new Color(240, 170, 60, hovered ? 1 : 0.85)
-        : new Color(86, 156, 255, hovered ? 1 : 0.85);
-    const fontFamily = node.fontFamily || undefined;
-    const fontWeight = node.fontWeight || undefined;
 
-    this.project.textRenderer.renderText(
-      layout.action.label,
-      anchorView,
-      fontSizeView,
-      color,
-      fontFamily,
-      fontWeight,
-    );
-    // 下划线：链接的可识别性主要靠它，颜色在部分主题里对比度不够
-    const width = getTextSize(layout.action.label, fontSizeView, fontFamily, fontWeight).x;
-    const underlineY = anchorView.y + fontSizeView / 2 + Math.max(1, scale);
-    this.project.curveRenderer.renderSolidLine(
-      new Vector(anchorView.x, underlineY),
-      new Vector(anchorView.x + width, underlineY),
-      color,
+    // 悬停时高亮整条动作区（与 UrlNode 的 url 区域一致）
+    if (hovered) {
+      this.project.shapeRenderer.renderRect(
+        this.project.renderer.transformWorld2View(strip),
+        this.project.stageStyleManager.currentStyle.CollideBoxPreSelected,
+        this.project.stageStyleManager.currentStyle.CollideBoxSelected,
+        0,
+        0,
+      );
+    }
+
+    // 虚线分界：上面正文，下面动作
+    this.project.curveRenderer.renderDashedLine(
+      this.project.renderer.transformWorld2View(new Vector(strip.left, strip.top)),
+      this.project.renderer.transformWorld2View(new Vector(strip.right, strip.top)),
+      textColor,
       Math.max(1, scale),
+      4 * scale,
     );
+
+    const anchor = getActionTextAnchor(node);
+    if (anchor) {
+      const fontSizeView = getActionFontSize(node) * scale;
+      this.project.textRenderer.renderText(
+        fitActionText(node, action),
+        this.project.renderer.transformWorld2View(anchor),
+        fontSizeView,
+        textColor,
+        node.fontFamily || undefined,
+        node.fontWeight || undefined,
+      );
+
+      // 悬停时在节点下方给一条操作提示（UrlNode 也有同样的提示）
+      if (hovered) {
+        this.project.textRenderer.renderTextFromCenter(
+          action.kind === "exec" ? "双击执行" : "双击打开",
+          this.project.renderer.transformWorld2View(
+            new Vector(node.rectangle.center.x, node.rectangle.bottom + node.getPadding()),
+          ),
+          fontSizeView,
+          this.project.stageStyleManager.currentStyle.StageObjectBorder,
+        );
+      }
+    }
   }
 
   /**

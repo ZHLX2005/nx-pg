@@ -5,8 +5,16 @@ import assert from 'node:assert/strict';
 import { resolve, normalize } from 'node:path';
 import { homedir } from 'node:os';
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import http from 'node:http';
 
-const { default: system, normalizeTarget, openCommand } = await import('../../src/modules/system/index.js');
+const {
+  default: system,
+  normalizeTarget,
+  openCommand,
+  extractHtmlTitle,
+  detectHtmlCharset,
+  fetchUrlTitle,
+} = await import('../../src/modules/system/index.js');
 const find = (id) => system.actions.find((a) => a.id === id);
 const open = (path, extra = {}) => find('system.open').run({ path, dry: true, ...extra }, { transport: 'http' });
 
@@ -101,4 +109,38 @@ test('system.exec: dry 返回平台 shell 包装（Windows 走 cmd /d /s /c）',
 test('system.exec: 空命令 / 超长命令报错', async () => {
   await assert.rejects(exec('   '), /command 必填/);
   await assert.rejects(exec('x'.repeat(4001)), /命令过长/);
+});
+
+test('extractHtmlTitle: 解实体 / 压空白 / 无 title', () => {
+  assert.equal(extractHtmlTitle('<html><head><title> Hello &amp; World </title></head></html>'), 'Hello & World');
+  assert.equal(extractHtmlTitle('<title>中文\n  标题</title>'), '中文 标题');
+  assert.equal(extractHtmlTitle('<title>5 &lt; 6</title>'), '5 < 6');
+  assert.equal(extractHtmlTitle('<html></html>'), '');
+});
+
+test('detectHtmlCharset: 响应头优先，其次 meta，最后 utf-8', () => {
+  assert.equal(detectHtmlCharset('text/html; charset=GBK', Buffer.from('')), 'GBK');
+  assert.equal(detectHtmlCharset('text/html', Buffer.from('<meta charset="gb2312">')), 'gb2312');
+  assert.equal(
+    detectHtmlCharset('text/html', Buffer.from('<meta http-equiv="Content-Type" content="text/html; charset=big5">')),
+    'big5',
+  );
+  assert.equal(detectHtmlCharset('', Buffer.from('<html>')), 'utf-8');
+});
+
+test('fetchUrlTitle: 本机临时服务器抓标题；非 http(s) 拒绝', async () => {
+  const server = http.createServer((req, res) => {
+    res.setHeader('content-type', 'text/html; charset=utf-8');
+    res.end('<html><head><title>本地标题 &amp; 测试</title></head></html>');
+  });
+  await new Promise((r) => server.listen(0, '127.0.0.1', r));
+  const { port } = server.address();
+  try {
+    const res = await fetchUrlTitle(`http://127.0.0.1:${port}/`);
+    assert.equal(res.status, 200);
+    assert.equal(res.title, '本地标题 & 测试');
+  } finally {
+    await new Promise((r) => server.close(r));
+  }
+  await assert.rejects(fetchUrlTitle('file:///D:/x.html'), /只支持 http\(s\)/);
 });

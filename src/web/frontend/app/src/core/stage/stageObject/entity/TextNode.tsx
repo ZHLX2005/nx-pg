@@ -8,6 +8,7 @@ import type { ResizeAble } from "@/core/stage/stageObject/abstract/StageObjectIn
 import { CollisionBox } from "@/core/stage/stageObject/collisionBox/collisionBox";
 import { Section } from "@/core/stage/stageObject/entity/Section";
 import { getMultiLineTextSize } from "@/utils/font";
+import { actionStripHeight, findTextNodeAction } from "@/utils/textNodeAction.js";
 import { Color, ProgressNumber, Vector } from "@graphif/data-structures";
 import { id, passExtraAtArg1, passObject, serializable } from "@graphif/serializer";
 import { Rectangle } from "@graphif/shapes";
@@ -276,12 +277,18 @@ export class TextNode extends ConnectableEntity implements ResizeAble {
    * 调整后的矩形是当前文字加了一圈padding之后的大小
    */
   private adjustSizeByText() {
-    this.collisionBox.shapes[0] = new Rectangle(
-      this.rectangle.location.clone(),
-      getMultiLineTextSize(this.text, this.getFontSize(), 1.5, undefined, this.fontFamily, this.fontWeight).add(
-        Vector.same(this.getPadding()).multiply(2),
-      ),
-    );
+    const size = getMultiLineTextSize(
+      this.text,
+      this.getFontSize(),
+      1.5,
+      undefined,
+      this.fontFamily,
+      this.fontWeight,
+    ).add(Vector.same(this.getPadding()).multiply(2));
+    // 底部动作条（打开路径 / 网页 / 执行命令）也是节点的一部分：
+    // 把它算进矩形，双击它才会命中节点，而不是穿透到空白画布上新建节点。
+    size.y += this.getActionStripHeight();
+    this.collisionBox.shapes[0] = new Rectangle(this.rectangle.location.clone(), size);
   }
   private adjustHeightByText() {
     const wrapWidth = this.rectangle.size.x - this.getPadding() * 2;
@@ -295,9 +302,15 @@ export class TextNode extends ConnectableEntity implements ResizeAble {
     );
     this.collisionBox.shapes[0] = new Rectangle(
       this.rectangle.location.clone(),
-      new Vector(this.rectangle.size.x, newTextSize.y + this.getPadding() * 2),
+      new Vector(this.rectangle.size.x, newTextSize.y + this.getPadding() * 2 + this.getActionStripHeight()),
     );
     this.updateFatherSectionByMove();
+  }
+
+  /** 节点底部动作条的高度；没有可执行动作时返回 0 */
+  public getActionStripHeight(): number {
+    if (!findTextNodeAction(this.text)) return 0;
+    return actionStripHeight(this.getFontSize(), this.getPadding());
   }
   /**
    * 强制触发自动调整大小

@@ -13,6 +13,7 @@ import { isMermaidGraphString, isSvgString } from "./stringValidTools";
 import { toast } from "sonner";
 import { DetailsManager } from "@/core/stage/stageObject/tools/entityDetailsManager";
 import { Settings } from "@/core/service/Settings";
+import { autoFillUrlTitle } from "@/utils/urlTitle";
 
 /**
  * 专门处理文本粘贴的服务
@@ -35,13 +36,16 @@ export class CopyEngineText {
       });
     } else if (PathString.isValidURL(item)) {
       // 是URL类型
-      entity = new UrlNode(this.project, {
+      const urlNode = new UrlNode(this.project, {
         title: "链接",
         url: item,
         collisionBox: new CollisionBox([
           new Rectangle(this.project.renderer.transformView2World(MouseLocation.vector()), new Vector(300, 150)),
         ]),
       });
+      entity = urlNode;
+      // 异步补标题：先让节点落下来，抓到标题再改名（失败保持「链接」）
+      void autoFillUrlTitle(urlNode);
       entity.move(
         new Vector(-entity.collisionBox.getRectangle().width / 2, -entity.collisionBox.getRectangle().height / 2),
       );

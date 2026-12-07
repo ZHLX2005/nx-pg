@@ -100,6 +100,103 @@ function launchShell(command) {
   });
 }
 
+// ---------- 网页标题抓取（粘贴 URL 时自动补标题） ----------
+
+const URL_TITLE_TIMEOUT_MS = 5000;
+const URL_TITLE_MAX_BYTES = 512 * 1024;
+
+const NAMED_ENTITIES = {
+  amp: '&',
+  lt: '<',
+  gt: '>',
+  quot: '"',
+  apos: "'",
+  nbsp: ' ',
+};
+
+function fromCodePointSafe(code) {
+  try {
+    return String.fromCodePoint(code);
+  } catch {
+    return '';
+  }
+}
+
+/** 解 HTML 实体（只覆盖标题里常见的几类） */
+export function decodeHtmlEntities(text) {
+  return String(text ?? '')
+    .replace(/&#x([0-9a-f]+);/gi, (_, hex) => fromCodePointSafe(parseInt(hex, 16)))
+    .replace(/&#(\d+);/g, (_, dec) => fromCodePointSafe(Number(dec)))
+    .replace(/&([a-z]+);/gi, (m, name) => NAMED_ENTITIES[name.toLowerCase()] ?? m);
+}
+
+/** 从 HTML 里抽出 <title>，压掉多余空白，最长 200 字符 */
+export function extractHtmlTitle(html) {
+  const match = /<title[^>]*>([\s\S]*?)<\/title>/i.exec(String(html ?? ''));
+  if (!match) return '';
+  return decodeHtmlEntities(match[1]).replace(/\s+/g, ' ').trim().slice(0, 200);
+}
+
+/** 先看响应头，再看 <meta charset>；都没有就按 UTF-8 */
+export function detectHtmlCharset(contentType, headBytes) {
+  const fromHeader = /charset\s*=\s*["']?([\w-]+)/i.exec(String(contentType ?? ''));
+  if (fromHeader) return fromHeader[1];
+  const head = Buffer.isBuffer(headBytes) ? headBytes.toString('latin1') : String(headBytes ?? '');
+  const meta =
+    /<meta[^>]+charset\s*=\s*["']?([\w-]+)/i.exec(head) ||
+    /<meta[^>]+content\s*=\s*["'][^"']*charset\s*=\s*([\w-]+)/i.exec(head);
+  return meta ? meta[1] : 'utf-8';
+}
+
+/**
+ * 抓网页标题：只读前 512KB，5 秒超时。失败不抛错（标题留空即可），
+ * 让「粘贴 URL」永远能落下一个节点，网络问题只影响标题补全。
+ */
+export async function fetchUrlTitle(url) {
+  if (!/^https?:\/\//i.test(url)) throw badInput('只支持 http(s) 网址');
+
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), URL_TITLE_TIMEOUT_MS);
+  try {
+    const response = await fetch(url, {
+      redirect: 'follow',
+      signal: controller.signal,
+      headers: { 'user-agent': 'Mozilla/5.0 (compatible; nx-pg url-title)' },
+    });
+
+    const chunks = [];
+    let size = 0;
+    const reader = response.body?.getReader();
+    if (reader) {
+      while (size < URL_TITLE_MAX_BYTES) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        size += value.length;
+        chunks.push(Buffer.from(value));
+      }
+      await reader.cancel().catch(() => {});
+    }
+
+    const buffer = Buffer.concat(chunks);
+    const charset = detectHtmlCharset(response.headers.get('content-type'), buffer.subarray(0, 2048));
+    let html;
+    try {
+      html = new TextDecoder(charset).decode(buffer);
+    } catch {
+      html = buffer.toString('utf8');
+    }
+    return { url, title: extractHtmlTitle(html), status: response.status };
+  } catch (error) {
+    return {
+      url,
+      title: '',
+      error: error?.name === 'AbortError' ? '请求超时' : String(error?.message ?? error),
+    };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 export default {
   id: 'system',
   title: '系统',
@@ -166,6 +263,21 @@ export default {
         return { command, shell, started: true };
       },
       render: (r) => (r.dry ? `将执行: ${r.shellCommand}` : `已执行: ${r.command}`),
+    },
+    {
+      id: 'system.urlTitle',
+      cli: ['system', 'url-title'],
+      http: ['GET', '/api/system/url-title'],
+      summary: '抓取网页标题（粘贴 URL 时自动补全标题用）',
+      flags: {
+        url: { type: 'string', required: true },
+      },
+      run: async (ctx) => {
+        const url = String(ctx.url ?? '').trim();
+        if (!url) throw badInput('url 必填');
+        return fetchUrlTitle(url);
+      },
+      render: (r) => (r.title ? r.title : `未能获取标题（${r.error || r.status || '页面没有 title'}）`),
     },
   ],
 };

@@ -6,7 +6,7 @@ import { UrlNode } from "@/core/stage/stageObject/entity/UrlNode";
 import { ReferenceBlockNode } from "@/core/stage/stageObject/entity/ReferenceBlockNode";
 import { LatexNode } from "@/core/stage/stageObject/entity/LatexNode";
 import { isMac } from "@/utils/platform";
-import { getTextNodeActionLayout, isPointInActionLink } from "@/utils/textNodeActionLayout";
+import { getTextNodeAction, isPointInActionStrip } from "@/utils/textNodeActionLayout";
 import { openPathTarget, runCommand } from "@/utils/externalOpen";
 import { CursorNameEnum } from "@/types/cursors";
 import { Vector } from "@graphif/data-structures";
@@ -34,15 +34,15 @@ export class ControllerNodeEditClass extends ControllerClass {
 
     const pressLocation = this.project.renderer.transformView2World(new Vector(event.clientX, event.clientY));
 
-    // 文本节点下方那条动作链接优先：它有自己的命中区，不在节点矩形内，
-    // 所以双击这里不会进入编辑；双击节点正文仍然是原来的进入编辑。
+    // 节点底部的动作条（路径 / 网址 / 命令）优先：它是节点矩形的一部分，
+    // 双击这里命中节点、不会穿透到空白画布新建块；双击上方正文仍然是进入编辑。
     const linkNode = this.findActionNode(pressLocation);
     if (linkNode) {
-      const layout = getTextNodeActionLayout(linkNode);
-      if (layout?.action.kind === "exec") {
-        void runCommand(layout.action.command);
-      } else if (layout) {
-        openPathTarget(layout.action.target, this.project);
+      const action = getTextNodeAction(linkNode);
+      if (action?.kind === "exec") {
+        void runCommand(action.command);
+      } else if (action) {
+        openPathTarget(action.target, this.project);
       }
       return;
     }
@@ -135,14 +135,11 @@ export class ControllerNodeEditClass extends ControllerClass {
     }
   }
 
-  /** 找到双击点下面的动作链接（「打开路径」/「执行命令」） */
+  /** 找到双击点下面的动作条（路径 / 网址 / 命令） */
   private findActionNode(worldLocation: Vector): TextNode | null {
-    // 命中区按视图 6px 换算成世界坐标，缩放越小容差越大，避免要精确压在下划线上
-    const tolerance = 6 / this.project.camera.currentScale;
     for (const node of this.project.stageManager.getTextNodes()) {
       if (node.isEditing || node.isHiddenBySectionCollapse) continue;
-      const layout = getTextNodeActionLayout(node);
-      if (layout && isPointInActionLink(layout, worldLocation, tolerance)) {
+      if (isPointInActionStrip(node, worldLocation)) {
         return node;
       }
     }

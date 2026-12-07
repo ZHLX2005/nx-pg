@@ -29,6 +29,7 @@ nx-pg session ping --client <id>         # 页面心跳（首次 ping 的页面�
 nx-pg session restore get                # 上次会话（已过滤不存在的文件）
 nx-pg system open --path <p> [--dry]     # 用系统默认程序打开本地文件/目录（目录 → 文件管理器）
 nx-pg system exec --command <c> [--dry]  # 在本机 shell 执行命令（Windows: cmd /d /s /c）
+nx-pg system url-title --url <u>          # 抓网页标题（粘贴 URL 自动补标题用）
 nx-pg canvas dag <text|--file f> [--dir lr|tb]  # md 多级列表 → 排版好的树 .prg
 nx-pg canvas export --file x.prg [--format md|json]  # .prg → 结构化输出（md 可再导回）
 nx-pg canvas active                      # 面板当前激活的 prg
@@ -49,25 +50,25 @@ nx-pg help                                # 完整命令表
 
 自动保存（设置 → 保存）只对已保存到工作目录的文件生效；草稿需要先保存一次才有落盘路径。
 
-## 路径链接与命令
+## 路径 / 网址 / 命令动作条
 
-文本节点的某一行是**本地绝对路径**时，节点下方会出现一条蓝色的「打开 <文件名>」链接：
-双击链接 → 文件用该类型的默认应用打开、目录用文件资源管理器打开；双击节点正文仍然是进入编辑。
-浏览器本身无权调起本地程序，所以这一步由本机服务 `/api/system/open` 代劳（不经 shell，
-路径里的特殊字符不会被执行）。
+文本节点里某一行是**本地绝对路径**、**http(s) 网址**，或以 `!` / `！` 开头的命令时，
+节点底部会出现一条动作区，视觉与 project-graph 的链接节点一致：**正文在上、中间虚线、
+目标在下**。动作区是节点矩形的一部分：
 
-以**半角 `!` 或全角 `！`** 开头的行会被当作命令，节点下方出现琥珀色的「执行 …」链接，双击后由本机服务
-用系统 shell 执行（Windows 走 `cmd /d /s /c`，macOS / Linux 走 `sh -c`）。例如：
+- 双击动作区 → 路径交给系统默认程序 / 文件管理器，网址用浏览器打开，命令由本机服务用系统
+  shell 执行（Windows `cmd /d /s /c`，macOS / Linux `sh -c`）。
+- 双击正文 → 仍然是进入编辑。
+- 动作区在节点内部，双击它不会穿透到空白画布上新建节点。
 
-```
-!start cmd /K "cd /d d:"
-```
+中文输入法带出的全角标点（`“” ： ； ，` 等）在命令里会自动转成半角。
+注意：**行首以 `!` 开头的普通文字也会被当成命令**，不想执行就别让它出现在行首。
 
-中文输入法带出的全角标点（`“” ： ； ，` 等）会自动转成半角。注意：**行首以 `!` 开头的普通文字
-也会被当成命令**（这是支持程序员常用半角的代价），不想执行就别让它出现在行首。
+粘贴网页链接会创建链接节点，并自动抓取网页 `<title>` 作为标题（失败时保持默认「链接」）。
 
 命令型入口：`nx-pg system open --path "D:/x/y.pdf"`、
-`nx-pg system exec --command 'start cmd /K "cd /d d:"'`；两者都支持 `--dry` 只查看将执行什么。
+`nx-pg system exec --command 'start cmd /K "cd /d d:"'`、
+`nx-pg system url-title --url "https://example.com"`；前两个支持 `--dry` 只查看将执行什么。
 
 端口被占时 `serve` 先认领：端口上跑的就是本项目的面板 → 直接把它指到浏览器（不重复启动）；被别的服务占了 → 顺延到下一个空闲端口再开自己的面板。想全局关掉自动开浏览器，设 `NX_SERVE_NO_OPEN=1`（所有 nx-xx 项目通用）；`--no-open` 只关这一次。
 

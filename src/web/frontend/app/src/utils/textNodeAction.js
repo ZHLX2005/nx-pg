@@ -3,10 +3,13 @@
 // 纯函数、零前端依赖：Node 单测直接 import（CI 用 Node 20，不支持 strip-types，保持 .js）。
 // 判定顺序 = 行顺序：哪一行先命中就用哪一行，不在一段话里做隐式提取。
 
-import { findOpenTarget } from "./localPathTarget.js";
+import { findOpenTarget, stripWrappingQuotes } from "./localPathTarget.js";
 
 /** 执行命令的标识符：半角（程序员常用）与全角都认 */
 export const EXEC_PREFIXES = ["!", "！"];
+
+/** 网页链接：文本节点里出现 http(s):// 也可以双击打开 */
+const WEB_URL = /^https?:\/\/[^\s]+$/i;
 
 // 中文输入法下写命令很容易带出全角标点。这些字符在 cmd / sh 里本来也无法作为语法使用，
 // 统一换成半角；中文、字母、数字等实参保持原样。
@@ -58,7 +61,17 @@ export function parseCommandLine(line) {
 }
 
 /**
- * 从节点文字里找第一条可执行动作：`!命令` / `！命令` 或本地绝对路径（逐行，先到先得）。
+ * 动作条（节点底部那条可双击的链接区）的高度。
+ * 与正文的字体、内边距等比：链接字号是正文的一半（对齐 project-graph 的 UrlNode）。
+ */
+export function actionStripHeight(fontSize, padding) {
+  const linkFont = Math.max(10, fontSize * 0.5);
+  return Math.ceil(linkFont * 1.5 + padding);
+}
+
+/**
+ * 从节点文字里找第一条可执行动作：`!命令` / `！命令`、网页链接、本地绝对路径
+ * （逐行，先到先得）。
  * @returns {{ kind: "exec", command: string, label: string } | { kind: "open", target: string, label: string } | null}
  */
 export function findTextNodeAction(text) {
@@ -67,6 +80,10 @@ export function findTextNodeAction(text) {
     if (!line) continue;
     const command = parseCommandLine(line);
     if (command) return command;
+    const url = stripWrappingQuotes(line);
+    if (WEB_URL.test(url)) {
+      return { kind: "open", target: url, label: `打开 ${shortCommand(url)}` };
+    }
     const open = findOpenTarget(line);
     if (open) return { kind: "open", target: open.target, label: open.label };
   }

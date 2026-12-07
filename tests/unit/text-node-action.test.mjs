@@ -3,6 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   EXEC_PREFIXES,
+  actionStripHeight,
   findTextNodeAction,
   normalizeCommandText,
   parseCommandLine,
@@ -60,4 +61,17 @@ test('findTextNodeAction: 按行顺序取第一条，路径与命令共存', () 
   assert.equal(pathFirst.target, 'D:\\a\\b.pdf');
 
   assert.equal(findTextNodeAction('只有普通文字'), null);
+});
+test('findTextNodeAction: 网页链接也能识别（含引号）', () => {
+  const action = findTextNodeAction('https://example.com/a?b=1');
+  assert.equal(action.kind, 'open');
+  assert.equal(action.target, 'https://example.com/a?b=1');
+  assert.equal(findTextNodeAction('“https://example.com/x”').target, 'https://example.com/x');
+  // 带空格的网址不认（避免把整段话当链接）
+  assert.equal(findTextNodeAction('看这个 https://example.com/x 很好'), null);
+});
+
+test('actionStripHeight: 随字号与内边距缩放', () => {
+  assert.equal(actionStripHeight(32, 14), 38); // linkFont 16 → 24 + 14
+  assert.equal(actionStripHeight(20, 7), 22); // linkFont 10 → 15 + 7
 });

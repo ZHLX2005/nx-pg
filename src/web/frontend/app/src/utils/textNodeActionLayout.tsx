@@ -4,54 +4,73 @@ import { findTextNodeAction } from "@/utils/textNodeAction.js";
 import { Vector } from "@graphif/data-structures";
 import { Rectangle } from "@graphif/shapes";
 
-/** 链接字号相对节点正文的比例：比正文小一号，读起来是「附属信息」 */
-export const ACTION_LINK_FONT_RATIO = 0.78;
-/** 最小字号（世界坐标）。缩得太小时链接不该消失，但也要避免小到看不见 */
-const MIN_LINK_FONT_SIZE = 12;
-/** 与节点底边的间距（按内边距等比缩放） */
-const LINK_GAP_RATIO = 0.35;
+/** 动作条字号相对正文的比例：对齐 project-graph 的 UrlNode（URL 字号是标题的一半） */
+export const ACTION_FONT_RATIO = 0.5;
 
 export type TextNodeAction =
   | { kind: "open"; target: string; label: string }
   | { kind: "exec"; command: string; label: string };
 
-export interface TextNodeActionLayout {
-  action: TextNodeAction;
-  /** 链接字号（世界坐标） */
-  fontSize: number;
-  /** 文本渲染锚点：左侧、垂直居中（renderText 的语义） */
-  anchor: Vector;
-  /** 世界坐标命中矩形 */
-  rect: Rectangle;
+/** 节点文字里识别出的第一条动作；没有则为 null */
+export function getTextNodeAction(node: TextNode): TextNodeAction | null {
+  return findTextNodeAction(node.text) as TextNodeAction | null;
 }
 
 /**
- * 计算文本节点下方那条动作链接（「打开 xxx」/「执行 xxx」）的排版。
- *
- * 为什么不把链接画在节点内部：auto 节点的高度 = 文字 + 上下内边距，内部没有多余空间；
- * 画在节点下方既不动节点尺寸，也不会和双击进入编辑的手势抢区域——链接有自己的命中区。
- * 返回 null 表示这段文字既不是本地绝对路径，也不是 `！命令`。
+ * 动作条（节点底部可双击的区域）的世界坐标矩形。
+ * 高度已由 TextNode 算进 collisionBox，所以双击这里命中的是节点本身，不会穿透到空白画布。
  */
-export function getTextNodeActionLayout(node: TextNode): TextNodeActionLayout | null {
-  const action = findTextNodeAction(node.text) as TextNodeAction | null;
-  if (!action) return null;
-
-  const fontSize = Math.max(MIN_LINK_FONT_SIZE, node.getFontSize() * ACTION_LINK_FONT_RATIO);
-  const size = getTextSize(action.label, fontSize, node.fontFamily || undefined, node.fontWeight || undefined);
-  const gap = Math.max(4, node.getPadding() * LINK_GAP_RATIO);
-  const centerY = node.rectangle.bottom + gap + fontSize / 2;
-  const anchor = new Vector(node.rectangle.left + node.getPadding(), centerY);
-  const rect = new Rectangle(anchor.subtract(new Vector(0, fontSize / 2)), new Vector(size.x, fontSize));
-  return { action, fontSize, anchor, rect };
+export function getActionStripRect(node: TextNode): Rectangle | null {
+  const height = node.getActionStripHeight();
+  if (height <= 0) return null;
+  const rect = node.rectangle;
+  return new Rectangle(new Vector(rect.left, rect.bottom - height), new Vector(rect.size.x, height));
 }
 
-/** 世界坐标点是否落在链接上；tolerance 用世界坐标（调用方按缩放换算） */
-export function isPointInActionLink(
-  layout: TextNodeActionLayout,
-  worldPoint: Vector,
-  tolerance = 0,
-): boolean {
-  const { rect } = layout;
+/** 动作条里的字号（世界坐标） */
+export function getActionFontSize(node: TextNode): number {
+  return Math.max(10, node.getFontSize() * ACTION_FONT_RATIO);
+}
+
+/** 动作条文字的渲染锚点：左侧、垂直居中（renderText 的语义） */
+export function getActionTextAnchor(node: TextNode): Vector | null {
+  const rect = getActionStripRect(node);
+  if (!rect) return null;
+  return new Vector(rect.left + node.getPadding(), rect.center.y);
+}
+
+/** 动作条要显示的目标：命令显示命令本身，路径 / 网址显示目标 */
+export function getActionDisplayText(action: TextNodeAction): string {
+  return action.kind === "exec" ? action.command : action.target;
+}
+
+/** 按节点可用宽度截断动作文字（超宽时末尾加 …） */
+export function fitActionText(node: TextNode, action: TextNodeAction): string {
+  const fontFamily = node.fontFamily || undefined;
+  const fontWeight = node.fontWeight || undefined;
+  const fontSize = getActionFontSize(node);
+  const maxWidth = Math.max(20, node.rectangle.size.x - node.getPadding() * 2);
+  const full = getActionDisplayText(action);
+  if (getTextSize(full, fontSize, fontFamily, fontWeight).x <= maxWidth) return full;
+
+  let lo = 0;
+  let hi = full.length;
+  while (lo < hi) {
+    const mid = Math.ceil((lo + hi) / 2);
+    const candidate = `${full.slice(0, mid)}…`;
+    if (getTextSize(candidate, fontSize, fontFamily, fontWeight).x <= maxWidth) {
+      lo = mid;
+    } else {
+      hi = mid - 1;
+    }
+  }
+  return lo > 0 ? `${full.slice(0, lo)}…` : "…";
+}
+
+/** 世界坐标点是否落在动作条上；tolerance 用世界坐标（调用方按缩放换算） */
+export function isPointInActionStrip(node: TextNode, worldPoint: Vector, tolerance = 0): boolean {
+  const rect = getActionStripRect(node);
+  if (!rect) return false;
   return (
     worldPoint.x >= rect.left - tolerance &&
     worldPoint.x <= rect.right + tolerance &&
