@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.6.1 · 2026-12-08
+
+### Changed
+
+- **设置窗口保持「作为 tab 与页面并列」的形态**：撤销 0.6.0 之后未发布的「全局浮动设置窗口」尝试。
+  设置值仍然是全局一份（`settings.json`），与单个 .prg 无关。
+
+### Fixed
+
+- **CI**：两条 stdin 用例改为直接跑源码 CLI（`node --import tsx src/runtime/cli.ts`），
+  不再依赖 `test:unit` 阶段尚未构建的 `dist`。
+- **CI**：registry 传播延迟导致幂等检查误判「未发布」时，重复发布撞 409 现在按成功处理。
+
 ## 0.6.0 · 2026-12-07
 
 ### Changed
