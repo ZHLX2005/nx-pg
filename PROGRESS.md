@@ -1048,3 +1048,44 @@ reverseTreeMoveMode / textIntegerLocationAndSizeRender / showRecentFilesThumbnai
   原文件不会被改写。
 
 
+
+## 轮 20 完成记录 — 反馈第 2 轮：路径改成「节点下方显式链接」，与双击编辑解耦（用户点名）
+
+### 问题
+
+上一轮把「打开本地路径」挂在文本节点的中键双击 / Ctrl+E 上，用户的实际手势是左键双击：
+左键双击节点 = 进入编辑（原 project-graph 行为），于是「打开」既没触发，又像是和编辑抢手势；
+另外部分节点带 details 时，打开目标会被 details 首行覆盖，出现「点了没反应」。
+
+### 做了什么
+
+- **不做隐形转换**：节点正文原样保留，不再把整段文字偷偷当 URL 打开。
+- **显式链接**：正文是本地绝对路径的文本节点，在节点下方（左对齐、蓝色 + 下划线）渲染一条
+  「打开 <文件名>」链接；悬停变手型并高亮。
+  - 判定独立成纯 JS 模块 `utils/localPathTarget.js`（Windows 盘符 / UNC / POSIX 绝对路径 /
+    `file://` / `~/`；`http(s)://`、`C:`、相对路径一律不算），逐行匹配、命中第一条；
+  - 排版与命中在 `utils/pathLink.tsx`：链接字号为正文 0.78、画在节点矩形外，**不改节点尺寸**
+    （auto 节点高度 = 文字 + 内边距，内部没有空间；改尺寸会污染 .prg）。
+- **双击分工**：`ControllerNodeEdit.mouseDoubleClick` 先判链接命中区，命中就打开、否则走原有
+  「双击进入编辑」——两个命中区不重叠，编辑手势完全保留。
+- 打开动作走新增的 `openPathTarget()`：直接用链接给出的路径，不再从 details 首行猜目标。
+- toast 文案从「本地文件路径」改为「本地路径」（目录也用同一条）。
+
+### 验证
+
+- `npx eslint .` 干净；`pnpm test` 57/57（新增 `tests/unit/local-path-target.test.mjs` 4 条：
+  引号 / 绝对路径判定 / 文件名截断 / 多行取第一条）。
+- 真机服务 + curl：`POST /api/system/open`（dry）返回 `explorer.exe D:\...\.tmp-open-test`；
+  非 dry 调用后 PowerShell 的 Shell.Application 窗口列表里确实多出该目录的 Explorer 窗口
+  （已关闭），确认后端「唤醒资源管理器」本身可用。
+- headless Chrome + CDP（.tool/e2e-path-link*.mjs，不入库）：
+  - 截图确认节点下方渲染出蓝色下划线链接「打开 .tmp-open-test」；
+  - 在链接上双击 → 捕获到 `POST /api/system/open`，body 路径正确，响应 200；
+  - 鼠标移到链接上 canvas cursor=pointer，移开回到 default；
+  - 双击节点正文 → 进入编辑模式（截图显示「正在编辑模式」），链接在编辑期间隐藏。
+
+### 已知边界
+
+- 只认「整行就是路径」；路径混在句子里（如「文件在 D:\a\b」）不会生成链接——这是「不隐形转换」
+  的代价，避免误判。
+- 链接画在节点外，若正好被别的节点压住，视觉与点击都会让位给上层节点（按节点绘制顺序）。

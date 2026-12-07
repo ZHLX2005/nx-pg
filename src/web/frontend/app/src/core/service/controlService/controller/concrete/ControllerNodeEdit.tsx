@@ -6,6 +6,9 @@ import { UrlNode } from "@/core/stage/stageObject/entity/UrlNode";
 import { ReferenceBlockNode } from "@/core/stage/stageObject/entity/ReferenceBlockNode";
 import { LatexNode } from "@/core/stage/stageObject/entity/LatexNode";
 import { isMac } from "@/utils/platform";
+import { getOpenLinkLayout, isPointInOpenLink } from "@/utils/pathLink";
+import { openPathTarget } from "@/utils/externalOpen";
+import { CursorNameEnum } from "@/types/cursors";
 import { Vector } from "@graphif/data-structures";
 import { open } from "@tauri-apps/plugin-shell";
 import { MouseLocation } from "../../MouseLocation";
@@ -30,6 +33,16 @@ export class ControllerNodeEditClass extends ControllerClass {
     }
 
     const pressLocation = this.project.renderer.transformView2World(new Vector(event.clientX, event.clientY));
+
+    // 文本节点下方那条「打开 xxx」链接优先：它有自己的命中区，不在节点矩形内，
+    // 所以双击这里不会进入编辑；双击节点正文仍然是原来的进入编辑。
+    const linkNode = this.findOpenLinkNode(pressLocation);
+    if (linkNode) {
+      const layout = getOpenLinkLayout(linkNode);
+      if (layout) openPathTarget(layout.info.target, this.project);
+      return;
+    }
+
     const clickedEntity = this.project.stageManager.findEntityByLocation(pressLocation);
 
     if (clickedEntity === null) {
@@ -87,6 +100,9 @@ export class ControllerNodeEditClass extends ControllerClass {
 
   mousemove = (event: MouseEvent) => {
     this.project.controller.resetCountdownTimer();
+    const location = this.project.renderer.transformView2World(new Vector(event.clientX, event.clientY));
+    this.updateOpenLinkHover(location);
+
     /**
      * 如果一直显示详细信息，则不显示鼠标悬停效果
      */
@@ -94,7 +110,6 @@ export class ControllerNodeEditClass extends ControllerClass {
       return;
     }
 
-    const location = this.project.renderer.transformView2World(new Vector(event.clientX, event.clientY));
     for (const node of this.project.stageManager.getTextNodes()) {
       node.isMouseHover = false;
       if (node.collisionBox.isContainsPoint(location)) {
@@ -102,6 +117,33 @@ export class ControllerNodeEditClass extends ControllerClass {
       }
     }
   };
+
+  /** 悬停「打开路径」链接时换成手型光标，并让渲染层把那条链接显示得更亮 */
+  private updateOpenLinkHover(worldLocation: Vector) {
+    const linkNode = this.findOpenLinkNode(worldLocation);
+    this.project.textNodeRenderer.hoveredOpenLinkNodeUuid = linkNode?.uuid ?? null;
+
+    if (linkNode) {
+      this.project.controller.setCursorName(CursorNameEnum.Pointer);
+    } else if (this.project.canvas.element.style.cursor === CursorNameEnum.Pointer) {
+      // 只回收自己设过的光标，别覆盖空格拖拽（grab）等其它控制器的状态
+      this.project.controller.setCursorName(CursorNameEnum.Default);
+    }
+  }
+
+  /** 找到双击点下面的「打开路径」链接（只认带链接的文本节点） */
+  private findOpenLinkNode(worldLocation: Vector): TextNode | null {
+    // 命中区按视图 6px 换算成世界坐标，缩放越小容差越大，避免要精确压在下划线上
+    const tolerance = 6 / this.project.camera.currentScale;
+    for (const node of this.project.stageManager.getTextNodes()) {
+      if (node.isEditing || node.isHiddenBySectionCollapse) continue;
+      const layout = getOpenLinkLayout(node);
+      if (layout && isPointInOpenLink(layout, worldLocation, tolerance)) {
+        return node;
+      }
+    }
+    return null;
+  }
 
   private editUrlNodeTitle(clickedUrlNode: UrlNode) {
     this.project.controller.isCameraLocked = true;

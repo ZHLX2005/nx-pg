@@ -21,6 +21,15 @@ export function openBrowserOrFileByEntity(entity: Entity, project: Project) {
   }
 }
 
+/**
+ * 打开一个已知的本地绝对路径。
+ * 文本节点下方那条「打开 xxx」链接走这里：路径已经由链接自身给出，
+ * 不再去猜节点正文 / 详细信息，避免和双击编辑抢同一个手势。
+ */
+export function openPathTarget(target: string, project: Project) {
+  myOpen(target, project);
+}
+
 function openOneEntity(node: Entity, project: Project) {
   let targetUrl = "";
   if (node.details.length > 0) {
@@ -85,7 +94,7 @@ function myOpen(url: string, project: Project) {
     // 是网址
     toast.info(`正在打开网址：【${url}】`);
   } else {
-    toast.info(`正在打开本地文件路径：【${url}】`);
+    toast.info(`正在打开本地路径：【${url}】`);
   }
   if (!isValidURL) {
     // 是文件路径
