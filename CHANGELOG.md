@@ -32,9 +32,10 @@
   「节点 / 连线 / 缩放」会一起透明，必须悬浮才能看到。现在专注模式只隐藏菜单与工具栏，
   文件标签和状态栏保持可见；设置面板新增「专注模式」开关，F5 / 开关切换即时生效
   （不再需要「点击一下更新状态」）。
-- **打开目录后把 Explorer 窗口切到前台**：从后台 serve 进程拉起 `explorer.exe` 时，
-  Windows 前台锁会让新窗口落在浏览器后面（看起来像没打开）。现在打开目录后等待新窗口出现，
-  按 `LocationURL` 找到 HWND，`ShowWindow(SW_RESTORE)` + `SetForegroundWindow` 置前。
+- **修复 Explorer 打开后不可见**：打开目录时 `spawn` 带了 `windowsHide: true`，Explorer 窗口
+  被创建成**隐藏状态**（Shell 里能看到、`IsWindowVisible=false`），所以用户完全看不到。
+  现在打开目录不再隐藏窗口；随后 `ShowWindow(SW_SHOW / SW_RESTORE)` + `SetForegroundWindow`
+  置前，并做多次重试（窗口可能晚于 spawn 事件出现）。
 - **打开路径不再静默失败**：前端路径打开直接 POST `/api/system/open`，成功 / 失败都有 toast；
   Windows 目录改用 `explorer.exe /n,<path>` 强制新窗口，避免只切到已有窗口 / 标签页；
   spawn 失败会作为接口错误返回，并用 `cmd start` 兜底。

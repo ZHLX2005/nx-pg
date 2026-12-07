@@ -46,12 +46,16 @@ interface LaunchResult {
   error?: Error;
 }
 
-function launch(command: string, args: string[], { windowsVerbatimArguments = false } = {}): Promise<LaunchResult> {
+function launch(
+  command: string,
+  args: string[],
+  { windowsVerbatimArguments = false, windowsHide = false } = {},
+): Promise<LaunchResult> {
   return new Promise((resolve_) => {
     const child = spawn(command, args, {
       detached: true,
       stdio: 'ignore',
-      windowsHide: true,
+      windowsHide,
       windowsVerbatimArguments,
     });
 
@@ -99,7 +103,7 @@ export async function openWithSystem(absPath: string, isDirectory: boolean): Pro
     const fallback = await launch(
       process.env.ComSpec || 'cmd.exe',
       ['/d', '/s', '/c', `start "" "${absPath}"`],
-      { windowsVerbatimArguments: true },
+      { windowsVerbatimArguments: true, windowsHide: true },
     );
     if (!fallback.error) {
       if (isDirectory) activateExplorerWindow(absPath);
@@ -124,22 +128,29 @@ function activateExplorerWindow(absPath: string): void {
 $ErrorActionPreference = 'SilentlyContinue'
 $target = $env:NX_PG_ACTIVATE_URL
 if (-not $target) { exit 0 }
-Start-Sleep -Milliseconds 500
 Add-Type -TypeDefinition @"
 using System;
 using System.Runtime.InteropServices;
 public class NxPgWin32 {
   [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr hWnd);
   [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr hWnd, int nCmdShow);
+  [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr hWnd);
 }
 "@
 $sh = New-Object -ComObject Shell.Application
-$w = @($sh.Windows() | Where-Object { $_.LocationURL -eq $target }) | Select-Object -First 1
-if (-not $w) { $w = @($sh.Windows() | Where-Object { $_.LocationURL -like ($target + '*') }) | Select-Object -First 1 }
-if (-not $w) { exit 0 }
-$hwnd = [IntPtr]$w.HWND
-[NxPgWin32]::ShowWindow($hwnd, 9) | Out-Null
-[NxPgWin32]::SetForegroundWindow($hwnd) | Out-Null
+# 窗口可能晚于 explorer.exe 的 spawn 事件出现：重试几次
+foreach ($delay in 300, 600, 1000, 1500) {
+  Start-Sleep -Milliseconds $delay
+  $w = @($sh.Windows() | Where-Object { $_.LocationURL -eq $target }) | Select-Object -Last 1
+  if (-not $w) { $w = @($sh.Windows() | Where-Object { $_.LocationURL -like ($target + '*') }) | Select-Object -Last 1 }
+  if (-not $w) { continue }
+  $hwnd = [IntPtr]$w.HWND
+  # SW_SHOW(5) 让 windowsHide 创建出来的隐藏窗也显形；SW_RESTORE(9) 取消最小化
+  [NxPgWin32]::ShowWindow($hwnd, 5) | Out-Null
+  [NxPgWin32]::ShowWindow($hwnd, 9) | Out-Null
+  [NxPgWin32]::SetForegroundWindow($hwnd) | Out-Null
+  if ([NxPgWin32]::IsWindowVisible($hwnd)) { break }
+}
 `;
   const encoded = Buffer.from(script, 'utf16le').toString('base64');
   const child = spawn(

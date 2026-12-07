@@ -1335,3 +1335,38 @@ prg 文件名。另外 App 里只有 `useEffect(..., [Settings.isClassroomMode])
 - 专注模式仍会隐藏顶部菜单与右侧工具栏（这是该模式的本意）；设置面板里的开关可随时退出。
 - 用户的旧 localStorage 仍保留 `isClassroomMode=true` —— 新版本下标签/状态已可见，
   如果想完全退出专注模式，在设置里关掉或按 F5。
+
+## 轮 28 完成记录 — 反馈：还是打不开；真正原因是 windowsHide（用户点名）
+
+### 真正的根因
+
+不是前台锁，也不是会话隔离。用 Shell.Application + user32 检查用户点击后产生的窗口：
+
+- 窗口确实存在于 Shell 窗口列表；
+- 但 `IsWindowVisible(hwnd) === false`，`rect` 正常、未最小化 —— 是**隐藏窗口**。
+
+来源是 `launch()` 里对所有子进程都传了 `windowsHide: true`。Windows 上这会设置
+STARTUPINFO 的 `SW_HIDE`，Explorer 启动时就把窗口创建成隐藏的。之前的
+`ShowWindow(SW_RESTORE)` 偶尔能把它显示出来，但激活脚本在窗口出现前就退出了（500ms 太短），
+所以大多数时候窗口仍然是隐藏的。
+
+### 修复
+
+- `launch()` 默认 `windowsHide: false`；只有 `cmd start` 兜底仍隐藏外层 cmd 控制台。
+- 激活脚本改为多次重试（300/600/1000/1500ms），并对找到的窗口依次
+  `ShowWindow(SW_SHOW)`、`ShowWindow(SW_RESTORE)`、`SetForegroundWindow`；
+  用 `IsWindowVisible` 作为成功判据。
+- 重启了用户 7888 上的 serve（旧进程在 VS Code 终端里，已替换为最新构建），
+  调用同一路径验证：窗口 `visible=true` 且 `foreground=true`。
+
+### 验证
+
+- 新构建 serve（7897）：`POST /api/system/open` → 窗口 visible=True、foreground=True。
+- 用户 7888 重启后同样验证通过。
+- `pnpm test` 69/69。
+
+### 经验
+
+- 打开 GUI 程序（explorer / rundll32 / 默认应用）不能带 `windowsHide: true`；
+  它只适合「不想看到控制台」的 CLI 子进程。
+- 判断「窗口是否存在」不能只看 Shell.Windows 列表，必须看 `IsWindowVisible`。
