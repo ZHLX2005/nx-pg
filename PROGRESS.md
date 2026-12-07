@@ -1169,3 +1169,33 @@ reverseTreeMoveMode / textIntegerLocationAndSizeRender / showRecentFilesThumbnai
   ——这是保留原文、不隐形删除的取舍。
 - 动作条会让有动作的文本节点变高；旧 .prg 打开时按新高度重算。
 - 命令仍是 fire-and-forget，cwd 是服务进程目录；URL 标题抓取只读前 512KB，失败不阻塞粘贴。
+
+## 轮 23 完成记录 — 粘贴路径去掉 icon 模式 + 移除注释详情切换按钮（用户点名）
+
+### 问题
+
+- 粘贴文件 / 文件夹路径走的是「emoji + 文件名 + details」图标节点分支，正文不是路径，
+  动作条永远不会出现——表现就是「Ctrl+V 没生效 / 被别处拦截」。
+- 节点右上角的 details 小按钮 + 悬浮提示「点击展开或关闭节点注释详情」可读性差，用户不需要。
+
+### 做了什么
+
+- `copyEngineText` 绝对路径分支：`text` 直接设为路径，删掉 emoji 与 details；
+  粘贴后立即是「路径正文 + 动作条」的卡片。
+- `dragFileIntoStageEngine` 两个入口同步去掉 emoji / details（绝对拖入用原路径；
+  相对拖入沿用相对路径，缺失时降级绝对路径）。
+- `EntityRenderer`：删除 section / entity 两处 details 按钮渲染调用。
+- `ControllerNodeEdit.mouseup`：删除 details 按钮点击进入编辑的处理。
+- 保留：悬浮查看 details 文本（长文本粘贴仍可读）、Ctrl+双击 / 快捷键编辑 details 的入口。
+
+### 验证
+
+- `pnpm test` 69/69。
+- CDP：粘贴目录路径 → 节点数 2；截图显示「路径 / 虚线 / 路径」卡片，无 emoji、无绿色详情按钮；
+  双击动作条 → `POST /api/system/open` 200，节点数仍为 2（无穿透）。
+- 代码检查：`entityDetailsButtonRenderer.render` 已无调用点。
+
+### 已知边界
+
+- 长文本（>3000 字）粘贴仍写入 details，悬浮可见、快捷键可编辑，但没有右上角按钮了。
+- 相对路径拖拽生成的节点正文是相对路径时不会出现动作条（动作条只认绝对路径 / 网址 / 命令）。

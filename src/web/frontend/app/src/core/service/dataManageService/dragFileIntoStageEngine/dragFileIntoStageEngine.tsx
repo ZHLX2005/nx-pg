@@ -9,7 +9,6 @@ import { toast } from "sonner";
 import { URI } from "vscode-uri";
 import { onOpenFile } from "../../GlobalMenu";
 import { PathString } from "@/utils/pathString";
-import { DetailsManager } from "@/core/stage/stageObject/tools/entityDetailsManager";
 import { Settings } from "@/core/service/Settings";
 import { prepareImageBlobForImport } from "../imageUtils";
 import { createImageNodeFromBlob } from "../imageNodeFactory";
@@ -97,11 +96,9 @@ export namespace DragFileIntoStageEngine {
         }
       }
 
-      const { emoji, name } = PathString.getEmojiAndNameByPath(processedItem);
-
+      // nx-pg：不再生成图标节点，直接把绝对路径作为正文（底部动作条可双击打开）。
       const textNode = new TextNode(project, {
-        text: `${emoji}${name}`,
-        details: DetailsManager.markdownToDetails(processedItem),
+        text: processedItem,
         collisionBox: new CollisionBox([new Rectangle(project.camera.location.clone(), Vector.getZero())]),
       });
 
@@ -136,14 +133,11 @@ export namespace DragFileIntoStageEngine {
         }
       }
 
-      const { emoji, name } = PathString.getEmojiAndNameByPath(processedItem);
-
-      // 如果生成的相对路径为空或没有意义，降级处理
-      const displayText = relativePath ? `${emoji}${relativePath}` : `${emoji}${name}`;
+      // 如果生成的相对路径为空或没有意义，降级用绝对路径；不再加 emoji 图标
+      const displayText = relativePath || processedItem;
 
       const textNode = new TextNode(project, {
         text: displayText,
-        details: DetailsManager.markdownToDetails(processedItem),
         collisionBox: new CollisionBox([new Rectangle(project.camera.location.clone(), Vector.getZero())]),
       });
 

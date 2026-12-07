@@ -84,18 +84,7 @@ export class ControllerNodeEditClass extends ControllerClass {
       return;
     }
 
-    const pressLocation = this.project.renderer.transformView2World(new Vector(event.clientX, event.clientY));
-    for (const entity of this.project.stageManager.getEntities()) {
-      // 必须有详细信息才显示详细信息按钮，进而点进去，否则会误触
-      if (
-        entity.isMouseInDetailsButton(pressLocation) &&
-        entity.details.length > 0 &&
-        !entity.isHiddenBySectionCollapse
-      ) {
-        this.project.controllerUtils.editNodeDetails(entity);
-        return;
-      }
-    }
+    // nx-pg：节点右上角的「展开/关闭注释详情」按钮已移除，这里不再处理它的点击。
     // 处理引用按钮点击事件
     this.project.referenceManager.onClickReferenceNumber(
       this.project.renderer.transformView2World(MouseLocation.vector()),

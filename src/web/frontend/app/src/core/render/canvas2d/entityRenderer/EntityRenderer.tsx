@@ -142,10 +142,7 @@ export class EntityRenderer {
         continue;
       }
       this.project.sectionRenderer.render(section);
-      // details右上角小按钮
-      if (this.project.camera.currentScale > 0.065 && !section.isHiddenBySectionCollapse) {
-        this.project.entityDetailsButtonRenderer.render(section);
-      }
+      // nx-pg：移除节点注释详情的右上角小按钮（用户要求，可读性差）
       this.renderEntityDebug(section);
       this.renderEntityTagShap(section);
     }
@@ -192,11 +189,8 @@ export class EntityRenderer {
     } else if (entity instanceof ExtensionEntity) {
       this.extensionEntityRenderer.render(entity);
     }
-    // details右上角小按钮
-    if (this.project.camera.currentScale > 0.065) {
-      this.project.entityDetailsButtonRenderer.render(entity);
-    }
-    // 渲染详细信息
+    // nx-pg：移除节点注释详情的右上角小按钮（用户要求，可读性差）
+    // 渲染详细信息（悬浮时仍可查看，但不再有展开/关闭按钮）
     this.renderEntityDetails(entity);
     this.renderEntityDebug(entity);
     this.renderEntityTagShap(entity);

@@ -84,14 +84,13 @@ export class CopyEngineText {
           }
         }
 
-        // 是绝对文件路径类型
-        const { emoji, name } = PathString.getEmojiAndNameByPath(processedItem);
+        // 是绝对文件路径类型：直接以路径为正文，节点底部会生成可双击的动作条。
+        // nx-pg：不再生成「emoji + 文件名 + details」的图标节点——路径本身才是用户要看到/打开的东西。
         const collisionBox = new CollisionBox([
           new Rectangle(this.project.renderer.transformView2World(MouseLocation.vector()), Vector.getZero()),
         ]);
         entity = new TextNode(this.project, {
-          text: `${emoji}${name}`,
-          details: DetailsManager.markdownToDetails(processedItem),
+          text: processedItem,
           collisionBox,
         });
         entity.move(
