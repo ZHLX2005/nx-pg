@@ -1199,3 +1199,36 @@ reverseTreeMoveMode / textIntegerLocationAndSizeRender / showRecentFilesThumbnai
 
 - 长文本（>3000 字）粘贴仍写入 details，悬浮可见、快捷键可编辑，但没有右上角按钮了。
 - 相对路径拖拽生成的节点正文是相对路径时不会出现动作条（动作条只认绝对路径 / 网址 / 命令）。
+
+## 轮 24 完成记录 — 反馈：双击路径没有唤醒资源管理器（用户点名）
+
+### 排查结论
+
+- 本机用三条入口（CLI / HTTP / 前端动作条）都能打开：Shell.Application 窗口列表确认有新窗口，
+  中文、空格、文件、目录均正常。因此不是路径识别或命令构造的单点错误。
+- 用户侧仍失败的最可能原因：前端 shim 链路静默失败、运行的是旧构建、服务进程在无桌面会话里，
+  或 Windows 11 把目录开进了已有窗口/标签页（看起来像没反应）。
+
+### 做了什么（把不确定性变成可见结果）
+
+- **前端路径打开不再经 Tauri shell shim**：`openPathTarget` 的本地路径分支直接
+  `POST /api/system/open`；成功 toast「已交给系统打开」，失败显示服务端错误。网址仍走
+  `window.open`，`.prg` 仍走 `onOpenFile`。
+- **Windows 目录强制新窗口**：`explorer.exe /n,<path>`（不是只把已有窗口切到前台）。
+- **spawn 结果回传**：`launch()` 改为等 `spawn` / `error`，命令起不来会抛接口错误；
+  `explorer / rundll32` 失败时用 `cmd /c start "" "<path>"` 兜底。返回值带 `pid` 便于排障。
+- 单测补了 `explorer /n,` 的断言。
+
+### 验证
+
+- `pnpm test` 69/69；`system` 单测 12 条。
+- CLI 真机：打开目录后 Shell.Application 多出一个该目录窗口（已关闭）。
+- 前端 CDP：粘贴目录 → 双击动作条 → `POST /api/system/open` 200，截图右下角出现
+  「已交给系统打开」，资源管理器实际新增窗口（测试后关闭）。
+- 中文 + 空格路径也实测可打开。
+
+### 已知边界
+
+- 如果 `serve` 跑在无桌面会话（服务 / 后台会话）里，spawn 能成功但窗口不会出现在用户桌面；
+  此时 toast 仍显示「已交给系统打开」，需要在交互式终端启动 `nx-pg serve`。
+- `/n,<path>` 语法对路径里的逗号不友好（Windows Explorer 的参数格式限制），极少见。

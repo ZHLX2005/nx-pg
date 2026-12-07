@@ -18,6 +18,12 @@
 - **粘贴 URL 自动补标题**：粘贴网页链接生成的链接节点会异步抓取网页 `<title>` 替换默认「链接」；
   新增 `nx-pg system url-title --url <u>` / `GET /api/system/url-title`。
 
+### Fixed
+
+- **打开路径不再静默失败**：前端路径打开直接 POST `/api/system/open`，成功 / 失败都有 toast；
+  Windows 目录改用 `explorer.exe /n,<path>` 强制新窗口，避免只切到已有窗口 / 标签页；
+  spawn 失败会作为接口错误返回，并用 `cmd start` 兜底。
+
 ## 0.5.7 · 2026-12-07
 
 ### Added

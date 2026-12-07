@@ -38,28 +38,73 @@ export function normalizeTarget(input) {
   return normalize(p);
 }
 
-function launch(command, args) {
-  const child = spawn(command, args, { detached: true, stdio: 'ignore', windowsHide: true });
-  // 不 await：打开文件本来就是「交出去就不管」，等它退出会阻塞 API。
-  child.unref();
-  child.on('error', () => {
-    // 子进程启动失败（命令不存在等）不影响响应，CLI 侧可用 --dry 排查
+function launch(command, args, { windowsVerbatimArguments = false } = {}) {
+  return new Promise((resolve) => {
+    const child = spawn(command, args, {
+      detached: true,
+      stdio: 'ignore',
+      windowsHide: true,
+      windowsVerbatimArguments,
+    });
+
+    let settled = false;
+    const finish = (result) => {
+      if (settled) return;
+      settled = true;
+      child.removeListener('spawn', onSpawn);
+      child.removeListener('error', onError);
+      resolve(result);
+    };
+    const onSpawn = () => {
+      try {
+        child.unref();
+      } catch {
+        // ignore
+      }
+      finish({ pid: child.pid });
+    };
+    const onError = (error) => finish({ error });
+    child.once('spawn', onSpawn);
+    child.once('error', onError);
+    // 极端情况下两个事件都不来：500ms 后按已启动处理，避免接口挂住
+    setTimeout(() => {
+      try {
+        child.unref();
+      } catch {
+        // ignore
+      }
+      finish({ pid: child.pid });
+    }, 500).unref?.();
   });
 }
 
 /** 平台分派：目录交给文件管理器，文件交给该类型的默认应用 */
-export function openWithSystem(absPath, isDirectory) {
-  for (const [command, args] of openCommand(absPath, isDirectory)) launch(command, args);
+export async function openWithSystem(absPath, isDirectory) {
+  const [command, args] = openCommand(absPath, isDirectory)[0];
+  const result = await launch(command, args);
+  if (!result.error) return result;
+
+  // 兜底：explorer / rundll32 起不来时，用 cmd start 再试一次
+  if (process.platform === 'win32') {
+    const fallback = await launch(
+      process.env.ComSpec || 'cmd.exe',
+      ['/d', '/s', '/c', `start "" "${absPath}"`],
+      { windowsVerbatimArguments: true },
+    );
+    if (!fallback.error) return fallback;
+  }
+  throw new Error(`无法唤醒系统程序: ${result.error?.message ?? '未知错误'}`);
 }
 
 /** 把「要执行的命令」单独拆出来：`--dry` 与单测都靠它断言平台分派对不对 */
 export function openCommand(absPath, isDirectory) {
   const platform = process.platform;
   if (platform === 'win32') {
-    // 目录用 explorer（最稳）；文件用 rundll32 的 FileProtocolHandler，
-    // 等价于资源管理器里双击——交给注册表登记的默认程序，且不经过 shell。
+    // 目录用 explorer（最稳，/n 强制新窗口，避免只切到已有窗口/标签页）；
+    // 文件用 rundll32 的 FileProtocolHandler，等价于资源管理器里双击——
+    // 交给注册表登记的默认程序，且不经过 shell。
     return isDirectory
-      ? [['explorer.exe', [absPath]]]
+      ? [['explorer.exe', [`/n,${absPath}`]]]
       : [['rundll32.exe', ['url.dll,FileProtocolHandler', absPath]]];
   }
   if (platform === 'darwin') return [['open', [absPath]]];
@@ -218,8 +263,8 @@ export default {
         if (/^https?:\/\//i.test(raw)) {
           const [command, args] = openCommand(raw, false)[0];
           if (ctx.dry) return { path: raw, kind: 'url', dry: true, command: [command, ...args].join(' ') };
-          openWithSystem(raw, false);
-          return { path: raw, kind: 'url' };
+          const started = await openWithSystem(raw, false);
+          return { path: raw, kind: 'url', pid: started.pid };
         }
 
         const abs = normalizeTarget(raw);
@@ -232,8 +277,8 @@ export default {
         if (ctx.dry) {
           return { path: abs, kind, dry: true, command: [command, ...args].join(' ') };
         }
-        openWithSystem(abs, isDirectory);
-        return { path: abs, kind };
+        const started = await openWithSystem(abs, isDirectory);
+        return { path: abs, kind, pid: started.pid };
       },
       render: (r) =>
         r.dry

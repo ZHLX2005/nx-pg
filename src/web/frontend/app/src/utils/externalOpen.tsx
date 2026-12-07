@@ -118,33 +118,54 @@ function myOpen(url: string, project: Project) {
   if (isValidURL) {
     // 是网址
     toast.info(`正在打开网址：【${url}】`);
-  } else {
-    toast.info(`正在打开本地路径：【${url}】`);
+    open(url)
+      // eslint-disable-next-line @typescript-eslint/no-unused-vars
+      .then((_) => {
+        console.log("打开成功");
+      })
+      .catch((e) => {
+        // 依然会导致程序崩溃，具体原因未知
+        // 2025年2月17日，好像不会再崩溃了，只是可能会弹窗说找不到文件
+        console.error(e);
+      });
+    return;
   }
-  if (!isValidURL) {
-    // 是文件路径
-    if (url.startsWith("./") || url.startsWith("../")) {
-      // 是相对路径！转成绝对路径
-      let currentProjectPath = PathString.uppercaseAbsolutePathDiskChar(project.uri.fsPath);
-      currentProjectPath = currentProjectPath.replaceAll("\\", "/");
-      url = PathString.relativePathToAbsolutePath(currentProjectPath, url);
-      console.log("转换后的url", url);
-    }
-    if (url.endsWith(".prg")) {
-      // 打开绝对路径 prg文件
-      const uri = URI.file(url);
-      onOpenFile(uri, "externalOpen-myOpen-prg文件");
+
+  // 是文件路径
+  if (url.startsWith("./") || url.startsWith("../")) {
+    // 是相对路径！转成绝对路径
+    let currentProjectPath = PathString.uppercaseAbsolutePathDiskChar(project.uri.fsPath);
+    currentProjectPath = currentProjectPath.replaceAll("\\", "/");
+    url = PathString.relativePathToAbsolutePath(currentProjectPath, url);
+    console.log("转换后的url", url);
+  }
+  if (url.endsWith(".prg")) {
+    // 打开绝对路径 prg文件
+    const uri = URI.file(url);
+    onOpenFile(uri, "externalOpen-myOpen-prg文件");
+    return;
+  }
+  void openLocalPathViaServer(url);
+}
+
+/**
+ * 本地路径统一走本机服务的 /api/system/open，并给出明确成功 / 失败反馈。
+ * 不再经过 Tauri 的 shell shim：这样无论 shim 是否被替换，路径打开都不会静默失败。
+ */
+async function openLocalPathViaServer(target: string) {
+  try {
+    const res = await fetch("/api/system/open", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ path: target }),
+    });
+    const body = (await res.json().catch(() => null)) as { ok?: boolean; error?: string } | null;
+    if (!res.ok || !body?.ok) {
+      toast.error(body?.error ?? `打开失败（${res.status}）`);
       return;
     }
+    toast.success("已交给系统打开");
+  } catch (e) {
+    toast.error("打开失败：" + (e instanceof Error ? e.message : String(e)));
   }
-  open(url)
-    // eslint-disable-next-line @typescript-eslint/no-unused-vars
-    .then((_) => {
-      console.log("打开成功");
-    })
-    .catch((e) => {
-      // 依然会导致程序崩溃，具体原因未知
-      // 2025年2月17日，好像不会再崩溃了，只是可能会弹窗说找不到文件
-      console.error(e);
-    });
 }

@@ -37,6 +37,8 @@ test('openCommand: 目录交文件管理器、文件交默认程序', () => {
   const [fileCmd] = openCommand('/tmp/a.txt', false);
   if (process.platform === 'win32') {
     assert.equal(dirCmd[0], 'explorer.exe');
+    // /n 强制新窗口；用 /n,<path> 的组合参数
+    assert.ok(dirCmd[1][0].startsWith('/n,'));
     assert.equal(fileCmd[0], 'rundll32.exe');
     assert.equal(fileCmd[1][0], 'url.dll,FileProtocolHandler');
   } else if (process.platform === 'darwin') {
