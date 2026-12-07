@@ -1,5 +1,14 @@
 # Changelog
 
+## 未发布
+
+### Added
+
+- **文本节点支持执行命令（`！` 标识符）**：某一行以全角叹号 `！` 开头时，节点下方渲染
+  琥珀色的「执行 …」链接，双击交给本机服务用系统 shell 执行（Windows `cmd /d /s /c`，
+  macOS / Linux `sh -c`）。全角标点自动转半角，半角 `!` 不识别。
+  新增 `nx-pg system exec --command <c> [--dry]` / `POST /api/system/exec`。
+
 ## 0.5.6 · 2026-12-07
 
 ### Changed

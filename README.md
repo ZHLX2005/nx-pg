@@ -28,6 +28,7 @@ nx-pg session state                      # 当前哪个页面持有编辑权 + �
 nx-pg session ping --client <id>         # 页面心跳（首次 ping 的页面接管编辑权）
 nx-pg session restore get                # 上次会话（已过滤不存在的文件）
 nx-pg system open --path <p> [--dry]     # 用系统默认程序打开本地文件/目录（目录 → 文件管理器）
+nx-pg system exec --command <c> [--dry]  # 在本机 shell 执行命令（Windows: cmd /d /s /c）
 nx-pg canvas dag <text|--file f> [--dir lr|tb]  # md 多级列表 → 排版好的树 .prg
 nx-pg canvas export --file x.prg [--format md|json]  # .prg → 结构化输出（md 可再导回）
 nx-pg canvas active                      # 面板当前激活的 prg
@@ -48,13 +49,25 @@ nx-pg help                                # 完整命令表
 
 自动保存（设置 → 保存）只对已保存到工作目录的文件生效；草稿需要先保存一次才有落盘路径。
 
-## 本地路径链接
+## 路径链接与命令
 
-画布上的文本节点内容如果是本机绝对路径（或网址），双击 / 「打开浏览器或文件」会交给系统处理：
-**文件用该类型的默认应用打开，目录用文件资源管理器打开**。浏览器本身无权调起本地程序，
-所以这一步由本机服务 `/api/system/open` 代劳（不经 shell，路径里的特殊字符不会被执行）。
+文本节点的某一行是**本地绝对路径**时，节点下方会出现一条蓝色的「打开 <文件名>」链接：
+双击链接 → 文件用该类型的默认应用打开、目录用文件资源管理器打开；双击节点正文仍然是进入编辑。
+浏览器本身无权调起本地程序，所以这一步由本机服务 `/api/system/open` 代劳（不经 shell，
+路径里的特殊字符不会被执行）。
 
-命令型入口：`nx-pg system open --path "D:/x/y.pdf"`；加 `--dry` 只看会执行什么，不真的打开。
+以**全角叹号 `！`** 开头的行会被当作命令，节点下方出现琥珀色的「执行 …」链接，双击后由本机服务
+用系统 shell 执行（Windows 走 `cmd /d /s /c`，macOS / Linux 走 `sh -c`）。例如：
+
+```
+！start cmd /K "cd /d d:"
+```
+
+中文输入法带出的全角标点（`“” ： ； ，` 等）会自动转成半角；半角 `!` 不作为标识符，
+避免普通感叹句被误执行。
+
+命令型入口：`nx-pg system open --path "D:/x/y.pdf"`、
+`nx-pg system exec --command 'start cmd /K "cd /d d:"'`；两者都支持 `--dry` 只查看将执行什么。
 
 端口被占时 `serve` 先认领：端口上跑的就是本项目的面板 → 直接把它指到浏览器（不重复启动）；被别的服务占了 → 顺延到下一个空闲端口再开自己的面板。想全局关掉自动开浏览器，设 `NX_SERVE_NO_OPEN=1`（所有 nx-xx 项目通用）；`--no-open` 只关这一次。
 

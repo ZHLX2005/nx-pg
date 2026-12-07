@@ -1089,3 +1089,43 @@ reverseTreeMoveMode / textIntegerLocationAndSizeRender / showRecentFilesThumbnai
 - 只认「整行就是路径」；路径混在句子里（如「文件在 D:\a\b」）不会生成链接——这是「不隐形转换」
   的代价，避免误判。
 - 链接画在节点外，若正好被别的节点压住，视觉与点击都会让位给上层节点（按节点绘制顺序）。
+
+## 轮 21 完成记录 — 文本节点 `！命令`：执行本机命令（用户点名）
+
+### 做了什么
+
+- **动作模型扩展**（`utils/textNodeAction.js`）：把「本地路径 → 打开」「`！命令` → 执行」统一成
+  `findTextNodeAction`，逐行取第一条命中。命令标识只认**全角 `！`**；半角 `!` 有意不认，
+  避免「!important」这类普通感叹句被误执行。
+- **全角标点归一**：中文输入法带出的 `“” ‘ ’ ： ； ， （ ） ／ ＼ ＝` 转成半角，
+  中文 / 字母 / 数字等实参保持原样——用户示例 `！start cmd /K “cd /d d：”` 能直接跑。
+- **渲染**：沿用节点下方链接模板，命令链接用琥珀色区分；文案「执行 <命令摘要>」（40 字截断），
+  编辑状态下隐藏。链接仍画在节点矩形外，不动节点尺寸。
+- **双击分派**：`ControllerNodeEdit` 命中动作链接后按 kind 分派：open → `openPathTarget`，
+  exec → 新增的 `runCommand`（`POST /api/system/exec`，成功 / 失败都有 toast）。
+- **服务端**：新增 `system exec --command <c> [--dry]` / `POST /api/system/exec`。
+  Windows 用 `cmd /d /s /c "<命令>"`，macOS / Linux 用 `sh -c`；`detached + unref` fire-and-forget，
+  不阻塞 HTTP；空命令、超过 4000 字符拒绝。`--dry` 返回将执行的 shell 与参数，便于排障与单测。
+
+### 验证
+
+- `pnpm test` 64/64：新增 `tests/unit/text-node-action.test.mjs` 5 条（前缀 / 全角归一 /
+  摘要截断 / 行序优先 / 路径与命令共存）+ `system.exec` 2 条（平台 shell 参数、空命令与超长）。
+- API 真机：`echo hello > "D:\...\.tool\exec-proof.txt"` 经 POST 执行后文件确实出现内容 `hello`；
+  `start cmd /K ...` 会新起一个 cmd 进程（测试后已关闭）。
+- headless Chrome + CDP：截图确认琥珀色「执行 …」链接；双击链接捕获 `POST /api/system/exec`
+  （body 命令正确、响应 200），命令实际执行成功；双击节点正文仍是进入编辑。
+
+### 坑与修复
+
+- Node 对 spawn argv 的默认引号转义（`\"`）cmd 不认，带引号的路径会报
+  「文件名、目录名或卷标语法不正确」。改为：命令外层再包一层引号 + `cmd /s`，并开
+  `windowsVerbatimArguments`，让 Node 不再二次转义。
+
+### 已知边界
+
+- 命令是 fire-and-forget：不返回 stdout / 退出码，长驻命令（cmd 窗口、dev server）不会阻塞面板。
+- 命令在**服务进程的 cwd**（启动 `serve` 的目录）下执行，不是工程目录；需要切目录请写
+  `cd /d <dir> && ...` 或用 `start cmd /K "cd /d <dir>"`。
+- 安全边界沿用 `/api/system/*`：只绑 127.0.0.1、非 GET 校验 Origin；但画布文字一旦写上 `！`，
+  双击即执行——这是该功能的明确语义，不做二次确认。

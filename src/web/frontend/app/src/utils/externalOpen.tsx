@@ -30,6 +30,31 @@ export function openPathTarget(target: string, project: Project) {
   myOpen(target, project);
 }
 
+/**
+ * 执行一条本机命令（文本节点 `！命令` 的动作链接走这里）。
+ * 浏览器不能直接起进程，交给本机服务 /api/system/exec；服务端是 fire-and-forget，
+ * 这里只负责把「已交出去 / 失败原因」反馈到 toast。
+ */
+export async function runCommand(command: string) {
+  const cmd = String(command ?? "").trim();
+  if (!cmd) return;
+  try {
+    const res = await fetch("/api/system/exec", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ command: cmd }),
+    });
+    const body = (await res.json().catch(() => null)) as { ok?: boolean; error?: string } | null;
+    if (!res.ok || !body?.ok) {
+      toast.error(body?.error ?? `执行失败（${res.status}）`);
+    } else {
+      toast.success(`已执行：${cmd}`);
+    }
+  } catch (e) {
+    toast.error("执行失败：" + (e instanceof Error ? e.message : String(e)));
+  }
+}
+
 function openOneEntity(node: Entity, project: Project) {
   let targetUrl = "";
   if (node.details.length > 0) {

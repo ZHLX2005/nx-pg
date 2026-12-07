@@ -10,7 +10,7 @@ import {
 import { Settings } from "@/core/service/Settings";
 import { TextNode } from "@/core/stage/stageObject/entity/TextNode";
 import { getTextSize } from "@/utils/font";
-import { getOpenLinkLayout } from "@/utils/pathLink";
+import { getTextNodeActionLayout } from "@/utils/textNodeActionLayout";
 import { formatKeyBindSequenceToString } from "@/utils/keyDisplay";
 import { Color, colorInvert, Vector } from "@graphif/data-structures";
 import { Rectangle } from "@graphif/shapes";
@@ -18,8 +18,8 @@ import i18next from "i18next";
 
 @service("textNodeRenderer")
 export class TextNodeRenderer {
-  /** 鼠标当前悬停的「打开路径」链接所属节点（由 ControllerNodeEdit 维护，仅用于高亮） */
-  public hoveredOpenLinkNodeUuid: string | null = null;
+  /** 鼠标当前悬停的动作链接（「打开」/「执行」）所属节点（由 ControllerNodeEdit 维护，仅用于高亮） */
+  public hoveredActionNodeUuid: string | null = null;
 
   // 初始化时监听设置变化
   constructor(private readonly project: Project) {}
@@ -167,21 +167,21 @@ export class TextNodeRenderer {
       //   }
       // }
     }
-    // 文字是本地路径时，在节点下方补一条显式的「打开 xxx」链接。
+    // 文字是本地路径 / `！命令` 时，在节点下方补一条显式的动作链接。
     // 不做隐形转换：节点文字原样保留，双击节点仍然是进入编辑（原有手势），
-    // 只有双击这条链接才交给系统默认程序打开——两者命中区不重叠。
-    this.renderOpenLink(node);
+    // 只有双击这条链接才打开路径或执行命令——两者命中区不重叠。
+    this.renderNodeAction(node);
   }
 
   /**
-   * 渲染「打开本地路径」链接。
+   * 渲染节点下方的动作链接（「打开 xxx」/「执行 xxx」）。
    *
    * 链接画在节点下方而不是节点内部：auto 节点的高度刚好等于文字 + 内边距，
    * 内部没有空间；画在外面也就不用为了这条链接去改节点尺寸（那会污染 .prg）。
    */
-  private renderOpenLink(node: TextNode) {
+  private renderNodeAction(node: TextNode) {
     if (node.isEditing) return;
-    const layout = getOpenLinkLayout(node);
+    const layout = getTextNodeActionLayout(node);
     if (!layout) return;
 
     const scale = this.project.camera.currentScale;
@@ -190,13 +190,17 @@ export class TextNodeRenderer {
 
     const anchorView = this.project.renderer.transformWorld2View(layout.anchor);
     const fontSizeView = layout.fontSize * scale;
-    const hovered = this.hoveredOpenLinkNodeUuid === node.uuid;
-    const color = new Color(86, 156, 255, hovered ? 1 : 0.85);
+    const hovered = this.hoveredActionNodeUuid === node.uuid;
+    // 打开路径用蓝色；执行命令用琥珀色，避免把「会跑东西」的链接看成普通链接
+    const color =
+      layout.action.kind === "exec"
+        ? new Color(240, 170, 60, hovered ? 1 : 0.85)
+        : new Color(86, 156, 255, hovered ? 1 : 0.85);
     const fontFamily = node.fontFamily || undefined;
     const fontWeight = node.fontWeight || undefined;
 
     this.project.textRenderer.renderText(
-      layout.info.label,
+      layout.action.label,
       anchorView,
       fontSizeView,
       color,
@@ -204,7 +208,7 @@ export class TextNodeRenderer {
       fontWeight,
     );
     // 下划线：链接的可识别性主要靠它，颜色在部分主题里对比度不够
-    const width = getTextSize(layout.info.label, fontSizeView, fontFamily, fontWeight).x;
+    const width = getTextSize(layout.action.label, fontSizeView, fontFamily, fontWeight).x;
     const underlineY = anchorView.y + fontSizeView / 2 + Math.max(1, scale);
     this.project.curveRenderer.renderSolidLine(
       new Vector(anchorView.x, underlineY),

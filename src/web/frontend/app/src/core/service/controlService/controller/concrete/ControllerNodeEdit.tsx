@@ -6,8 +6,8 @@ import { UrlNode } from "@/core/stage/stageObject/entity/UrlNode";
 import { ReferenceBlockNode } from "@/core/stage/stageObject/entity/ReferenceBlockNode";
 import { LatexNode } from "@/core/stage/stageObject/entity/LatexNode";
 import { isMac } from "@/utils/platform";
-import { getOpenLinkLayout, isPointInOpenLink } from "@/utils/pathLink";
-import { openPathTarget } from "@/utils/externalOpen";
+import { getTextNodeActionLayout, isPointInActionLink } from "@/utils/textNodeActionLayout";
+import { openPathTarget, runCommand } from "@/utils/externalOpen";
 import { CursorNameEnum } from "@/types/cursors";
 import { Vector } from "@graphif/data-structures";
 import { open } from "@tauri-apps/plugin-shell";
@@ -34,12 +34,16 @@ export class ControllerNodeEditClass extends ControllerClass {
 
     const pressLocation = this.project.renderer.transformView2World(new Vector(event.clientX, event.clientY));
 
-    // 文本节点下方那条「打开 xxx」链接优先：它有自己的命中区，不在节点矩形内，
+    // 文本节点下方那条动作链接优先：它有自己的命中区，不在节点矩形内，
     // 所以双击这里不会进入编辑；双击节点正文仍然是原来的进入编辑。
-    const linkNode = this.findOpenLinkNode(pressLocation);
+    const linkNode = this.findActionNode(pressLocation);
     if (linkNode) {
-      const layout = getOpenLinkLayout(linkNode);
-      if (layout) openPathTarget(layout.info.target, this.project);
+      const layout = getTextNodeActionLayout(linkNode);
+      if (layout?.action.kind === "exec") {
+        void runCommand(layout.action.command);
+      } else if (layout) {
+        openPathTarget(layout.action.target, this.project);
+      }
       return;
     }
 
@@ -101,7 +105,7 @@ export class ControllerNodeEditClass extends ControllerClass {
   mousemove = (event: MouseEvent) => {
     this.project.controller.resetCountdownTimer();
     const location = this.project.renderer.transformView2World(new Vector(event.clientX, event.clientY));
-    this.updateOpenLinkHover(location);
+    this.updateActionHover(location);
 
     /**
      * 如果一直显示详细信息，则不显示鼠标悬停效果
@@ -118,10 +122,10 @@ export class ControllerNodeEditClass extends ControllerClass {
     }
   };
 
-  /** 悬停「打开路径」链接时换成手型光标，并让渲染层把那条链接显示得更亮 */
-  private updateOpenLinkHover(worldLocation: Vector) {
-    const linkNode = this.findOpenLinkNode(worldLocation);
-    this.project.textNodeRenderer.hoveredOpenLinkNodeUuid = linkNode?.uuid ?? null;
+  /** 悬停动作链接时换成手型光标，并让渲染层把那条链接显示得更亮 */
+  private updateActionHover(worldLocation: Vector) {
+    const linkNode = this.findActionNode(worldLocation);
+    this.project.textNodeRenderer.hoveredActionNodeUuid = linkNode?.uuid ?? null;
 
     if (linkNode) {
       this.project.controller.setCursorName(CursorNameEnum.Pointer);
@@ -131,14 +135,14 @@ export class ControllerNodeEditClass extends ControllerClass {
     }
   }
 
-  /** 找到双击点下面的「打开路径」链接（只认带链接的文本节点） */
-  private findOpenLinkNode(worldLocation: Vector): TextNode | null {
+  /** 找到双击点下面的动作链接（「打开路径」/「执行命令」） */
+  private findActionNode(worldLocation: Vector): TextNode | null {
     // 命中区按视图 6px 换算成世界坐标，缩放越小容差越大，避免要精确压在下划线上
     const tolerance = 6 / this.project.camera.currentScale;
     for (const node of this.project.stageManager.getTextNodes()) {
       if (node.isEditing || node.isHiddenBySectionCollapse) continue;
-      const layout = getOpenLinkLayout(node);
-      if (layout && isPointInOpenLink(layout, worldLocation, tolerance)) {
+      const layout = getTextNodeActionLayout(node);
+      if (layout && isPointInActionLink(layout, worldLocation, tolerance)) {
         return node;
       }
     }

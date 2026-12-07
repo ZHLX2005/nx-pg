@@ -66,6 +66,40 @@ export function openCommand(absPath, isDirectory) {
   return [['xdg-open', [absPath]]];
 }
 
+/**
+ * 执行命令的 shell 包装。
+ *
+ * 必须经 shell：用户写的多是 `start cmd /K ...`、`dir` 这类 cmd 内建命令，
+ * 直接 spawn 一个可执行文件是跑不起来的。Windows 用 `cmd /d /s /c`，
+ * 其余平台用 `sh -c`。
+ */
+export function execCommand(command) {
+  if (process.platform === 'win32') {
+    // 外面再包一层引号：/s 会剥掉首尾这一层，内部引号（路径里的空格）原样交给 cmd。
+    // 不这么包的话，Node 对 argv 的默认引号转义（\"）cmd 不认，带引号的路径会报
+    // 「文件名、目录名或卷标语法不正确」。
+    return [process.env.ComSpec || 'cmd.exe', ['/d', '/s', '/c', `"${command}"`]];
+  }
+  return [process.env.SHELL || '/bin/sh', ['-c', command]];
+}
+
+function launchShell(command) {
+  const [shell, args] = execCommand(command);
+  // detached + unref：命令是「交出去就跑」，不阻塞 HTTP 响应，也不随服务退出被回收。
+  // windowsHide 只藏外层 cmd 的黑框；`start cmd` 打开的窗口仍然是可见的。
+  // windowsVerbatimArguments：不要让 Node 再给已经包好的命令做一次引号转义。
+  const child = spawn(shell, args, {
+    detached: true,
+    stdio: 'ignore',
+    windowsHide: true,
+    windowsVerbatimArguments: process.platform === 'win32',
+  });
+  child.unref();
+  child.on('error', () => {
+    // 启动失败不影响响应；排障用 --dry 看将执行什么
+  });
+}
+
 export default {
   id: 'system',
   title: '系统',
@@ -108,6 +142,30 @@ export default {
         r.dry
           ? `将执行: ${r.command}`
           : `已用系统默认程序打开${r.kind === 'directory' ? '目录' : r.kind === 'url' ? '网址' : '文件'}: ${r.path}`,
+    },
+    {
+      id: 'system.exec',
+      cli: ['system', 'exec'],
+      http: ['POST', '/api/system/exec'],
+      summary: '执行本机 shell 命令（浏览器不能直接执行，由本机服务代劳）',
+      flags: {
+        command: { type: 'string', required: true },
+        // 只查不执行：排障与自动化测试用（会真的跑命令，测试必须走 dry）
+        dry: { type: 'boolean', default: false },
+      },
+      run: async (ctx) => {
+        const command = String(ctx.command ?? '').trim();
+        if (!command) throw badInput('command 必填');
+        if (command.length > 4000) throw badInput('命令过长（上限 4000 字符）');
+
+        const [shell, args] = execCommand(command);
+        if (ctx.dry) {
+          return { command, dry: true, shell, args, shellCommand: [shell, ...args].join(' ') };
+        }
+        launchShell(command);
+        return { command, shell, started: true };
+      },
+      render: (r) => (r.dry ? `将执行: ${r.shellCommand}` : `已执行: ${r.command}`),
     },
   ],
 };

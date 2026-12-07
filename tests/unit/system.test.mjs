@@ -83,3 +83,22 @@ test('system.open: 网址不查磁盘，直接交给系统默认浏览器', asyn
   assert.equal(res.kind, 'url');
   assert.ok(res.command.includes('https://example.com/docs?a=1'));
 });
+
+const exec = (command) => find('system.exec').run({ command, dry: true }, { transport: 'http' });
+
+test('system.exec: dry 返回平台 shell 包装（Windows 走 cmd /d /s /c）', async () => {
+  const res = await exec('echo hi');
+  assert.equal(res.dry, true);
+  assert.equal(res.command, 'echo hi');
+  if (process.platform === 'win32') {
+    assert.equal(res.shell.toLowerCase(), (process.env.ComSpec || 'cmd.exe').toLowerCase());
+    assert.deepEqual(res.args, ['/d', '/s', '/c', '"echo hi"']);
+  } else {
+    assert.deepEqual(res.args, ['-c', 'echo hi']);
+  }
+});
+
+test('system.exec: 空命令 / 超长命令报错', async () => {
+  await assert.rejects(exec('   '), /command 必填/);
+  await assert.rejects(exec('x'.repeat(4001)), /命令过长/);
+});
