@@ -310,7 +310,18 @@ test('canvas.dag: stdin(-) heredoc 多行逐字节保留、后续 flag 生效', 
   try {
     const r = spawnSync(
       process.execPath,
-      [resolve(process.cwd(), 'bin/pg.mjs'), 'canvas', 'dag', '-', '--dir', 'lr', '--name', 'stdin-test'],
+      [
+        '--import',
+        'tsx',
+        resolve(process.cwd(), 'src/runtime/cli.ts'),
+        'canvas',
+        'dag',
+        '-',
+        '--dir',
+        'lr',
+        '--name',
+        'stdin-test',
+      ],
       { input: md, encoding: 'utf8', timeout: 30000 },
     );
     assert.equal(r.status, 0, `stderr: ${r.stderr}`);
@@ -334,7 +345,14 @@ test('canvas.dag: 空 stdin 报错并带 heredoc 用法示例，不建文件', a
   try {
     const r = spawnSync(
       process.execPath,
-      [resolve(process.cwd(), 'bin/pg.mjs'), 'canvas', 'dag', '-'],
+      [
+        '--import',
+        'tsx',
+        resolve(process.cwd(), 'src/runtime/cli.ts'),
+        'canvas',
+        'dag',
+        '-',
+      ],
       { input: '', encoding: 'utf8', timeout: 30000 },
     );
     assert.notEqual(r.status, 0);
