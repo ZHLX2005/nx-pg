@@ -28,6 +28,9 @@
 
 ### Fixed
 
+- **打开目录后把 Explorer 窗口切到前台**：从后台 serve 进程拉起 `explorer.exe` 时，
+  Windows 前台锁会让新窗口落在浏览器后面（看起来像没打开）。现在打开目录后等待新窗口出现，
+  按 `LocationURL` 找到 HWND，`ShowWindow(SW_RESTORE)` + `SetForegroundWindow` 置前。
 - **打开路径不再静默失败**：前端路径打开直接 POST `/api/system/open`，成功 / 失败都有 toast；
   Windows 目录改用 `explorer.exe /n,<path>` 强制新窗口，避免只切到已有窗口 / 标签页；
   spawn 失败会作为接口错误返回，并用 `cmd start` 兜底。

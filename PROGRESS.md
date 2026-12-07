@@ -1273,3 +1273,34 @@ reverseTreeMoveMode / textIntegerLocationAndSizeRender / showRecentFilesThumbnai
 - 前端未接生成 client：`client.generated.ts` 已生成但现有 shims 仍用直连 fetch（下一步可切）。
 - 存储仍是多文件 JSON（未升 SQLite）；`--allow-origin` 只是 CORS 响应头，非 GET 请求仍只认本机 Origin。
 - `tsconfig.json` 是 web 配置，生成 client 目录已 exclude（避免把 node 侧类型拖进浏览器 tsc）。
+
+## 轮 26 完成记录 — 反馈：Explorer 打开了但用户看不到（用户点名）
+
+### 诊断
+
+用户的截图里已经有「已交给系统打开」toast，说明 API 200、spawn 成功；本机用
+Shell.Application 检查发现：每次双击都**真的多了一个 Explorer 窗口**（累计 11 个），
+但窗口都被浏览器压在后面——从后台 serve 进程拉起 explorer 时，Windows 前台锁不允许它抢焦点。
+所以不是「没打开」，是「打开了但没置前」。
+
+### 修复
+
+- `system.open` 打开目录成功后，异步启动一个 PowerShell（`-EncodedCommand`，无窗口）：
+  等 500ms，按 `LocationURL` 在 Shell.Application 里找到新窗口的 HWND，
+  `ShowWindow(SW_RESTORE)` + `SetForegroundWindow` 把它切到前台。
+- 放在 `openWithSystem` 成功分支里：`explorer /n` 与 `cmd start` 兜底两条路径都覆盖；
+  只对目录做（文件交给默认应用，不假定窗口类型）。
+
+### 验证
+
+- 用用户截图里的真实路径 `D:\root\download\edge` 实测：打开后前景窗口 HWND 与
+  Shell.Application 里该目录窗口的 HWND 一致（`foreground matches: True`）。
+- `pnpm test` 69/69；测试用 `--dry`，不会真的弹窗。
+- 测试过程中积累的 11 个窗口已全部关闭。
+
+### 已知边界
+
+- 如果 serve 跑在无桌面会话（服务 / 后台会话），窗口和置前都到不了用户桌面；
+  需在交互式终端启动 serve。
+- 置前依赖 PowerShell 5.1 的 `Add-Type`（Windows 自带）；被安全策略拦截时静默失败，
+  窗口仍会打开、只是可能仍在后台。

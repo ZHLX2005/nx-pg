@@ -2,6 +2,7 @@
 import { spawn } from 'node:child_process';
 import { resolve, normalize } from 'node:path';
 import { homedir } from 'node:os';
+import { pathToFileURL } from 'node:url';
 import { badInput } from '../../core/errors/index.js';
 
 /** 把用户粘进节点里的路径整理成可用的绝对路径：去引号、剥 file://、展开 ~ */
@@ -87,7 +88,12 @@ function launch(command: string, args: string[], { windowsVerbatimArguments = fa
 export async function openWithSystem(absPath: string, isDirectory: boolean): Promise<LaunchResult> {
   const [command, args] = openCommand(absPath, isDirectory)[0]!;
   const result = await launch(command, args);
-  if (!result.error) return result;
+  if (!result.error) {
+    // 从后台进程启动 Explorer 时，新窗口常在浏览器后面（不抢前台）。
+    // 目录打开后主动把它 ShowWindow + SetForegroundWindow，用户才看得到。
+    if (isDirectory) activateExplorerWindow(absPath);
+    return result;
+  }
 
   if (process.platform === 'win32') {
     const fallback = await launch(
@@ -95,9 +101,61 @@ export async function openWithSystem(absPath: string, isDirectory: boolean): Pro
       ['/d', '/s', '/c', `start "" "${absPath}"`],
       { windowsVerbatimArguments: true },
     );
-    if (!fallback.error) return fallback;
+    if (!fallback.error) {
+      if (isDirectory) activateExplorerWindow(absPath);
+      return fallback;
+    }
   }
   throw new Error(`无法唤醒系统程序: ${result.error?.message ?? '未知错误'}`);
+}
+
+/**
+ * 把已经打开的 Explorer 窗口切到前台。
+ *
+ * 为什么要单独做：`explorer.exe /n,<path>` 在交互式终端里会自己抢前台，但从
+ * serve 这种后台进程里拉起时，Windows 的前台锁会让窗口落在浏览器后面——用户
+ * 看起来就是「没有打开」。这里等新窗口出现后，按 LocationURL 找到它的 HWND，
+ * ShowWindow(SW_RESTORE) + SetForegroundWindow。
+ */
+function activateExplorerWindow(absPath: string): void {
+  if (process.platform !== 'win32') return;
+  const targetUrl = pathToFileURL(absPath).href;
+  const script = String.raw`
+$ErrorActionPreference = 'SilentlyContinue'
+$target = $env:NX_PG_ACTIVATE_URL
+if (-not $target) { exit 0 }
+Start-Sleep -Milliseconds 500
+Add-Type -TypeDefinition @"
+using System;
+using System.Runtime.InteropServices;
+public class NxPgWin32 {
+  [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr hWnd);
+  [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr hWnd, int nCmdShow);
+}
+"@
+$sh = New-Object -ComObject Shell.Application
+$w = @($sh.Windows() | Where-Object { $_.LocationURL -eq $target }) | Select-Object -First 1
+if (-not $w) { $w = @($sh.Windows() | Where-Object { $_.LocationURL -like ($target + '*') }) | Select-Object -First 1 }
+if (-not $w) { exit 0 }
+$hwnd = [IntPtr]$w.HWND
+[NxPgWin32]::ShowWindow($hwnd, 9) | Out-Null
+[NxPgWin32]::SetForegroundWindow($hwnd) | Out-Null
+`;
+  const encoded = Buffer.from(script, 'utf16le').toString('base64');
+  const child = spawn(
+    'powershell.exe',
+    ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-WindowStyle', 'Hidden', '-EncodedCommand', encoded],
+    {
+      detached: true,
+      stdio: 'ignore',
+      windowsHide: true,
+      env: { ...process.env, NX_PG_ACTIVATE_URL: targetUrl },
+    },
+  );
+  child.unref();
+  child.on('error', () => {
+    // 激活失败不影响「已打开」的事实；用户仍可从任务栏找到窗口
+  });
 }
 
 /** 执行命令的 shell 包装（Windows cmd /d /s /c，其余 sh -c）。 */
