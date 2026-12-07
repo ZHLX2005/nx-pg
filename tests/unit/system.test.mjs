@@ -16,7 +16,10 @@ const FILE = resolve(DIR, 'sample.txt');
 test('normalizeTarget: 去引号 / 剥 file:// / 展开 ~', () => {
   assert.equal(normalizeTarget('"C:\\a b\\c.pdf"'), normalize('C:\\a b\\c.pdf'));
   assert.equal(normalizeTarget("'C:\\a b\\c.pdf'"), normalize('C:\\a b\\c.pdf'));
-  assert.equal(normalizeTarget('file:///D:/x/%E4%B8%AD%E6%96%87.pdf'), normalize('D:\\x\\中文.pdf'));
+  // path.normalize 按运行平台处理分隔符：Windows 转反斜杠，POSIX 保持正斜杠。
+  const fileUrlPath =
+    process.platform === 'win32' ? normalize('D:\\x\\中文.pdf') : 'D:/x/中文.pdf';
+  assert.equal(normalizeTarget('file:///D:/x/%E4%B8%AD%E6%96%87.pdf'), fileUrlPath);
   assert.equal(normalizeTarget('~/docs'), resolve(homedir(), 'docs'));
   assert.throws(() => normalizeTarget('   '), /path 必填/);
 });
