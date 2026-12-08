@@ -1,5 +1,6 @@
 // system 域 service：打开本地路径 / 执行命令 / 抓网页标题。
 import { spawn } from 'node:child_process';
+import { existsSync } from 'node:fs';
 import { resolve, normalize } from 'node:path';
 import { homedir } from 'node:os';
 import { pathToFileURL } from 'node:url';
@@ -38,7 +39,16 @@ export function openCommand(absPath: string, isDirectory: boolean): CommandSpec[
       : [['rundll32.exe', ['url.dll,FileProtocolHandler', absPath]]];
   }
   if (platform === 'darwin') return [['open', [absPath]]];
-  return [['xdg-open', [absPath]]];
+  // Linux / WSL / 其他 POSIX：按常见度依次尝试（xdg-open 不一定装了；
+  // WSL 用 wslview，GNOME/KDE 各有自己的 opener）。
+  return [
+    ['xdg-open', [absPath]],
+    ['gio', ['open', absPath]],
+    ['gnome-open', [absPath]],
+    ['kde-open5', [absPath]],
+    ['kde-open', [absPath]],
+    ['wslview', [absPath]],
+  ];
 }
 
 interface LaunchResult {
@@ -90,18 +100,22 @@ function launch(
 }
 
 export async function openWithSystem(absPath: string, isDirectory: boolean): Promise<LaunchResult> {
-  const [command, args] = openCommand(absPath, isDirectory)[0]!;
-  const result = await launch(command, args);
-  if (!result.error) {
-    // 从后台进程启动 Explorer 时，新窗口常在浏览器后面（不抢前台）。
-    // 目录打开后主动把它 ShowWindow + SetForegroundWindow，用户才看得到。
-    if (isDirectory) activateExplorerWindow(absPath);
-    return result;
+  const attempts = openCommand(absPath, isDirectory);
+  let lastError: Error | undefined;
+  for (const [command, args] of attempts) {
+    const result = await launch(command, args);
+    if (!result.error) {
+      // 从后台进程启动 Explorer 时，新窗口常在浏览器后面（不抢前台）。
+      // 目录打开后主动把它 ShowWindow + SetForegroundWindow，用户才看得到。
+      if (isDirectory) activateExplorerWindow(absPath);
+      return result;
+    }
+    lastError = result.error;
   }
 
   if (process.platform === 'win32') {
     const fallback = await launch(
-      process.env.ComSpec || 'cmd.exe',
+      resolveShell(),
       ['/d', '/s', '/c', `start "" "${absPath}"`],
       { windowsVerbatimArguments: true, windowsHide: true },
     );
@@ -109,8 +123,12 @@ export async function openWithSystem(absPath: string, isDirectory: boolean): Pro
       if (isDirectory) activateExplorerWindow(absPath);
       return fallback;
     }
+    lastError = fallback.error;
   }
-  throw new Error(`无法唤醒系统程序: ${result.error?.message ?? '未知错误'}`);
+  const tried = attempts.map(([cmd]) => cmd).join(', ');
+  throw new Error(
+    `无法打开（平台 ${process.platform}，尝试: ${tried}）: ${lastError?.message ?? '未知错误'}`,
+  );
 }
 
 /**
@@ -122,9 +140,12 @@ export async function openWithSystem(absPath: string, isDirectory: boolean): Pro
  * ShowWindow(SW_RESTORE) + SetForegroundWindow。
  */
 function activateExplorerWindow(absPath: string): void {
-  if (process.platform !== 'win32') return;
-  const targetUrl = pathToFileURL(absPath).href;
-  const script = String.raw`
+  // 置前只是锦上添花：安全软件 / 组策略可能拦 powershell.exe，spawn 会返回
+  // UNKNOWN（Windows CreateProcess errno -4094）。这类失败绝不能影响「已打开」的结果。
+  try {
+    if (process.platform !== 'win32') return;
+    const targetUrl = pathToFileURL(absPath).href;
+    const script = String.raw`
 $ErrorActionPreference = 'SilentlyContinue'
 $target = $env:NX_PG_ACTIVATE_URL
 if (-not $target) { exit 0 }
@@ -167,14 +188,31 @@ foreach ($delay in 300, 600, 1000, 1500) {
   child.on('error', () => {
     // 激活失败不影响「已打开」的事实；用户仍可从任务栏找到窗口
   });
+  } catch {
+    // powershell.exe 被安全软件/组策略拦截时 spawn 可能同步抛 UNKNOWN
+  }
+}
+
+/** 解析一个真实存在的 shell；环境变量被写坏（比如 SHELL=unknown）时回退。 */
+function resolveShell(): string {
+  if (process.platform === 'win32') {
+    const comSpec = process.env.ComSpec;
+    if (comSpec && existsSync(comSpec)) return comSpec;
+    return 'cmd.exe';
+  }
+  for (const candidate of [process.env.SHELL, '/bin/sh', '/bin/bash', '/usr/bin/sh', '/usr/bin/bash']) {
+    if (candidate && existsSync(candidate)) return candidate;
+  }
+  return '/bin/sh';
 }
 
 /** 执行命令的 shell 包装（Windows cmd /d /s /c，其余 sh -c）。 */
 export function execCommand(command: string): CommandSpec {
+  const shell = resolveShell();
   if (process.platform === 'win32') {
-    return [process.env.ComSpec || 'cmd.exe', ['/d', '/s', '/c', `"${command}"`]];
+    return [shell, ['/d', '/s', '/c', `"${command}"`]];
   }
-  return [process.env.SHELL || '/bin/sh', ['-c', command]];
+  return [shell, ['-c', command]];
 }
 
 export function launchShell(command: string): void {

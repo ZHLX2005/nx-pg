@@ -1,5 +1,19 @@
 # Changelog
 
+## 未发布
+
+### Fixed
+
+- **Windows `spawn UNKNOWN` 不再影响打开结果**：`spawn UNKNOWN`（errno -4094）是
+  Windows CreateProcess 失败，常见于安全软件 / 组策略拦截 `powershell.exe` / `cmd.exe`。
+  Explorer 前台激活现在完全 best-effort（同步抛错 / 异步 error 都吞掉），不会让
+  `/api/system/open` 返回失败；Explorer 本身仍会打开。
+- **打开器的回退链**：Linux/WSL 不再只试 `xdg-open`，依次尝试 `gio open` / `gnome-open` /
+  `kde-open5` / `wslview`；`serve` 自动开浏览器同样带 error 监听与回退，避免未处理的
+  spawn 错误把进程打崩。
+- **shell 环境变量校验**：`SHELL` / `ComSpec` 指向不存在的路径（比如 `unknown`）时
+  回退到 `/bin/sh` / `cmd.exe`，不再出现 `spawn unknown`。
+
 ## 0.6.1 · 2026-12-08
 
 ### Changed
