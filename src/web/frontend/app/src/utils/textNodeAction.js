@@ -8,7 +8,7 @@ import { findOpenTarget, stripWrappingQuotes } from "./localPathTarget.js";
 /** 执行命令的标识符：半角（程序员常用）与全角都认 */
 export const EXEC_PREFIXES = ["!", "！"];
 
-/** 网页链接：文本节点里出现 http(s):// 也可以双击打开 */
+/** 网页链接：文本节点里出现 http(s):// 也可以单击打开 */
 const WEB_URL = /^https?:\/\/[^\s]+$/i;
 
 // 中文输入法下写命令很容易带出全角标点。这些字符在 cmd / sh 里本来也无法作为语法使用，
@@ -61,7 +61,7 @@ export function parseCommandLine(line) {
 }
 
 /**
- * 动作条（节点底部那条可双击的链接区）的高度。
+ * 动作条（节点底部那条可单击的链接区）的高度。
  * 与正文的字体、内边距等比：链接字号是正文的一半（对齐 project-graph 的 UrlNode）。
  */
 export function actionStripHeight(fontSize, padding) {

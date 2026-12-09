@@ -173,13 +173,13 @@ export class TextNodeRenderer {
       //   }
       // }
     }
-    // 文字是本地路径 / 网页 / `!命令` 时，在节点底部画动作条（上正文、下可双击的动作）。
-    // 动作条已在 TextNode 的矩形里，双击它命中节点本身，不会穿透到空白画布上新建节点。
+    // 文字是本地路径 / 网页 / `!命令` 时，在节点底部画动作条（上正文、下可单击的动作）。
+    // 动作条已在 TextNode 的矩形里，单击它命中节点本身，不会穿透到空白画布上新建节点。
     this.renderNodeAction(node);
   }
 
   /**
-   * 渲染节点底部的动作条：虚线分界 + 可双击的目标（路径 / 网址 / 命令）。
+   * 渲染节点底部的动作条：虚线分界 + 可单击的目标（路径 / 网址 / 命令）。
    * 视觉对齐 project-graph 的 UrlNode（标题在上、URL 在下、中间虚线）。
    */
   private renderNodeAction(node: TextNode) {
@@ -233,7 +233,7 @@ export class TextNodeRenderer {
       // 悬停时在节点下方给一条操作提示（UrlNode 也有同样的提示）
       if (hovered) {
         this.project.textRenderer.renderTextFromCenter(
-          action.kind === "exec" ? "双击执行" : "双击打开",
+          action.kind === "exec" ? "单击执行" : "单击打开",
           this.project.renderer.transformWorld2View(
             new Vector(node.rectangle.center.x, node.rectangle.bottom + node.getPadding()),
           ),

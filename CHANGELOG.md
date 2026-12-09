@@ -1,9 +1,18 @@
 # Changelog
 
-## 未发布
+## 0.6.2 · 2026-12-09
+
+### Changed
+
+- **文本节点动作条改为单击触发**：目录 / 链接 / 文件 / 命令动作条从双击切换成单击打开 / 执行；
+  在动作条上拖动仍然是拖节点，双击只执行一次，双击动作条不再进入正文编辑。
+  悬停提示同步改为「单击打开 / 单击执行」。
 
 ### Fixed
 
+- **鼠标拖出窗口不再闪红边、不再严重掉帧**：拉线 / 斩断 / 框选 / 拖节点时鼠标滑出画布，
+  原版会加一个用全屏 `shadowBlur` 矩形绘制的红色警示闪光（`ViewOutlineFlashEffect`），
+  在浏览器里瞬间掉到几帧。已移除这个画面反馈；各控制器仍会正常结束进行中的操作。
 - **Windows `spawn UNKNOWN` 不再影响打开结果**：`spawn UNKNOWN`（errno -4094）是
   Windows CreateProcess 失败，常见于安全软件 / 组策略拦截 `powershell.exe` / `cmd.exe`。
   Explorer 前台激活现在完全 best-effort（同步抛错 / 异步 error 都吞掉），不会让
@@ -13,6 +22,12 @@
   spawn 错误把进程打崩。
 - **shell 环境变量校验**：`SHELL` / `ComSpec` 指向不存在的路径（比如 `unknown`）时
   回退到 `/bin/sh` / `cmd.exe`，不再出现 `spawn unknown`。
+
+### Docs
+
+- **新增 `docs/UPSTREAM-DIFF.md`**：nx-pg ↔ project-graph 上游差异总清单。锚定 nx-pg 的基线
+  快照 `c8f64c19`（2026-09-14），按「独占新增 / 共享文件改动 / 双方都改 / 可直接回灌 / 不做」
+  分桶，附上游更新迁移 SOP 与行尾 diff 陷阱说明。
 
 ## 0.6.1 · 2026-12-08
 

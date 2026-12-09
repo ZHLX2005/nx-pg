@@ -286,7 +286,7 @@ export class TextNode extends ConnectableEntity implements ResizeAble {
       this.fontWeight,
     ).add(Vector.same(this.getPadding()).multiply(2));
     // 底部动作条（打开路径 / 网页 / 执行命令）也是节点的一部分：
-    // 把它算进矩形，双击它才会命中节点，而不是穿透到空白画布上新建节点。
+    // 把它算进矩形，单击它才会命中节点，而不是穿透到空白画布上新建节点。
     size.y += this.getActionStripHeight();
     this.collisionBox.shapes[0] = new Rectangle(this.rectangle.location.clone(), size);
   }

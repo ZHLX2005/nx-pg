@@ -18,6 +18,10 @@ description: 记录 nx-pg 相对原版 project-graph 的 web 化特化处理（d
 
 登记 diff 的目的：迁移项目的最大风险是「改动半年后没人记得这是故意的还是 bug」。本 skill 就是那个"故意的"名单——分析代码时先查这里，避免把特化当回归"修复"掉。
 
+> **总清单**：仓库根 `docs/UPSTREAM-DIFF.md`。它有 BASE（上游 `c8f64c19`）与 UP 两个锚点，
+> 按「独占新增 / 共享文件改动（高·中·低危）/ 双方都改 / 可直接回灌 / 不做」分桶，
+> 并附上游更新迁移 SOP。想看「跟上游差在哪、上游更新怎么迁」先读它；单个特化的设计取舍再读本 skill 的 refs。
+
 ## 何时读本 skill
 
 - **动手前**：给 nx-pg 加与原版不同的新行为 → 先读对应 ref，了解既有特化的模式与位置约定
@@ -55,6 +59,9 @@ description: 一句话——特化了什么 + 触发词（供路由检索）
 | A02 | CLI md→树（canvas 模块） | 涉及 CLI 生成画布/`.prg` 程序化生成/`canvas dag`/md 解析/树布局时 |
 | A03 | workspace 文件浏览器与双击重命名 | 涉及文件列表/workspace 浏览/重命名/双击 tab/草稿保存起名/`WorkspaceFilesWindow` 时 |
 | A04 | canvas 注入 | 涉及 `canvas inject`/注入队列/实时协作/CanvasInjectPoller/注入画布时 |
+| A05 | 文本节点动作条单击 | 涉及节点底部动作条/单击打开/单击执行/`textNodeAction`/双击改单击时 |
+| A06 | 鼠标移出窗口不再闪红边 | 涉及红色边缘/红框/掉帧/pointerleave/`mouseMoveOutWindowForcedShutdown`/`ViewOutlineFlashEffect` 时 |
+| 总清单 | `docs/UPSTREAM-DIFF.md` | 想知道与上游差在哪 / 上游更新怎么迁移 / 哪些文件禁止整文件覆盖时 |
 
 ## 登记新特化的检查清单
 

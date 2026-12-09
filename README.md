@@ -15,7 +15,7 @@ pnpm start
 pnpm run dev
 ```
 
-启动后浏览器打开 `http://127.0.0.1:7888/`。详情、目录结构、设计意图见仓库内 `PROGRESS.md`（项目随迁移进度持续更新）。
+启动后浏览器打开 `http://127.0.0.1:7888/`。详情、目录结构、设计意图见仓库内 `PROGRESS.md`（项目随迁移进度持续更新）；与上游 project-graph 的差异与更新迁移方式见 `docs/UPSTREAM-DIFF.md`。
 
 ## 开发（TypeScript 后端）
 

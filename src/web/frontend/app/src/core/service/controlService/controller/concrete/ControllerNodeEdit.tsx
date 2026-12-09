@@ -20,9 +20,40 @@ import LatexEditWindow from "@/sub/LatexEditWindow";
  * 当有节点编辑时，会把摄像机锁定住
  */
 export class ControllerNodeEditClass extends ControllerClass {
+  /** 本次按下落在的动作条节点；松开时位移足够小才按「单击」触发打开 / 执行 */
+  private actionPressNode: TextNode | null = null;
+  /** 按下时位置（视图坐标），用于区分单击与拖拽 */
+  private actionPressLocation: Vector | null = null;
+  /** 双击时避免同一动作条被第二次 mouseup 再触发一次 */
+  private lastActionActivatedAt = 0;
+  private lastActionActivatedNodeUuid = "";
+
   constructor(protected readonly project: Project) {
     super(project);
   }
+
+  mousedown = (event: MouseEvent) => {
+    this.actionPressNode = null;
+    this.actionPressLocation = null;
+    if (event.button !== 0) {
+      return;
+    }
+    if (this.project.controller.camera.isPreGrabbingWhenSpace) {
+      return;
+    }
+    // Ctrl/⌘ + 双击是「编辑详细信息」，不要被单击动作条截走
+    if (this.project.controller.pressingKeySet.has(isMac ? "meta" : "control")) {
+      return;
+    }
+
+    const pressLocation = this.project.renderer.transformView2World(new Vector(event.clientX, event.clientY));
+    const linkNode = this.findActionNode(pressLocation);
+    if (!linkNode) {
+      return;
+    }
+    this.actionPressNode = linkNode;
+    this.actionPressLocation = new Vector(event.clientX, event.clientY);
+  };
 
   mouseDoubleClick = async (event: MouseEvent) => {
     if (event.button !== 0) {
@@ -34,16 +65,9 @@ export class ControllerNodeEditClass extends ControllerClass {
 
     const pressLocation = this.project.renderer.transformView2World(new Vector(event.clientX, event.clientY));
 
-    // 节点底部的动作条（路径 / 网址 / 命令）优先：它是节点矩形的一部分，
-    // 双击这里命中节点、不会穿透到空白画布新建块；双击上方正文仍然是进入编辑。
-    const linkNode = this.findActionNode(pressLocation);
-    if (linkNode) {
-      const action = getTextNodeAction(linkNode);
-      if (action?.kind === "exec") {
-        void runCommand(action.command);
-      } else if (action) {
-        openPathTarget(action.target, this.project);
-      }
+    // 节点底部的动作条（路径 / 网址 / 命令）现在是单击触发（见 mouseup）。
+    // 双击时的第二次单击已经去重；这里直接吞掉，避免落到下面进入正文编辑。
+    if (this.findActionNode(pressLocation)) {
       return;
     }
 
@@ -84,12 +108,61 @@ export class ControllerNodeEditClass extends ControllerClass {
       return;
     }
 
+    // nx-pg：动作条（目录 / 链接 / 文件 / 命令）从双击改为单击触发
+    if (this.activateActionOnClick(event)) {
+      return;
+    }
+
     // nx-pg：节点右上角的「展开/关闭注释详情」按钮已移除，这里不再处理它的点击。
     // 处理引用按钮点击事件
     this.project.referenceManager.onClickReferenceNumber(
       this.project.renderer.transformView2World(MouseLocation.vector()),
     );
   };
+
+  /**
+   * 单击动作条时打开 / 执行。
+   * 只在「按下与松开都在同一条动作条上、且几乎没有拖动」时触发——
+   * 从动作条上拖动仍然是在拖节点，不会误开文件。
+   * 双击时第二次 mouseup 会在 350ms 内被去重，因此不会执行两次。
+   */
+  private activateActionOnClick(event: MouseEvent): boolean {
+    const pressNode = this.actionPressNode;
+    const pressLocation = this.actionPressLocation;
+    this.actionPressNode = null;
+    this.actionPressLocation = null;
+
+    if (!pressNode || !pressLocation) {
+      return false;
+    }
+    if (pressNode.isEditing || pressNode.isHiddenBySectionCollapse) {
+      return false;
+    }
+    // 拖动（视图坐标 6px 以上）按拖节点处理
+    if (pressLocation.distance(new Vector(event.clientX, event.clientY)) > 6) {
+      return false;
+    }
+    // 双击窗口（300ms）内同一动作条只执行一次
+    if (
+      pressNode.uuid === this.lastActionActivatedNodeUuid &&
+      Date.now() - this.lastActionActivatedAt < 350
+    ) {
+      return true;
+    }
+
+    const action = getTextNodeAction(pressNode);
+    if (!action) {
+      return false;
+    }
+    this.lastActionActivatedNodeUuid = pressNode.uuid;
+    this.lastActionActivatedAt = Date.now();
+    if (action.kind === "exec") {
+      void runCommand(action.command);
+    } else {
+      openPathTarget(action.target, this.project);
+    }
+    return true;
+  }
 
   mousemove = (event: MouseEvent) => {
     this.project.controller.resetCountdownTimer();
@@ -124,7 +197,7 @@ export class ControllerNodeEditClass extends ControllerClass {
     }
   }
 
-  /** 找到双击点下面的动作条（路径 / 网址 / 命令） */
+  /** 找到鼠标位置下面的动作条（路径 / 网址 / 命令） */
   private findActionNode(worldLocation: Vector): TextNode | null {
     for (const node of this.project.stageManager.getTextNodes()) {
       if (node.isEditing || node.isHiddenBySectionCollapse) continue;

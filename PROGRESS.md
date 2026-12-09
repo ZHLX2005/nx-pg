@@ -1370,3 +1370,69 @@ STARTUPINFO 的 `SW_HIDE`，Explorer 启动时就把窗口创建成隐藏的。�
 - 打开 GUI 程序（explorer / rundll32 / 默认应用）不能带 `windowsHide: true`；
   它只适合「不想看到控制台」的 CLI 子进程。
 - 判断「窗口是否存在」不能只看 Shell.Windows 列表，必须看 `IsWindowVisible`。
+
+## 轮 29 完成记录 — 动作条改单击 + 修「鼠标滑出窗口红边掉帧」（用户点名）
+
+### 问题
+
+- 文本节点底部的动作条（目录 / 链接 / 文件 / 命令）要双击才打开 / 执行，用户希望改成单击。
+- 浏览器里拖拽（拉线 / 斩断 / 框选）把鼠标移到窗口边缘、一旦溢出窗口，整窗出现红色边缘，
+  随后几帧严重掉帧。
+
+### 做了什么
+
+- **动作条单击**：`ControllerNodeEdit.mousedown` 记录按下的动作条节点与位置，
+  `mouseup` 的 `activateActionOnClick` 校验「同一条动作条 + 位移 ≤6px」后触发打开 / 执行；
+  350ms 内同一节点去重，双击不会执行两次；`mouseDoubleClick` 命中动作条直接返回，
+  避免第二次单击落进正文编辑。Ctrl/⌘ 按下时不接管，保留 Ctrl+双击编辑详情。
+- **红边掉帧**：根因是 `ControllerClass.mouseMoveOutWindowForcedShutdown` 给整窗加
+  `ViewOutlineFlashEffect`，它用 4 个 `shadowBlur 50~200` 的全屏矩形画阴影。去掉基类的这个
+  画面反馈；各子类仍在同一回调里结束进行中的拉线 / 斩断 / 框选 / 拖拽，功能不变。
+- 悬停提示同步改为「单击打开 / 单击执行」，相关注释一并更新。
+
+### 验证
+
+- `pnpm run build` 通过；`pnpm run test:unit` 69/69；`pnpm run test:smoke` OK。
+- headless Chrome + CDP（`.tool/e2e-single-click.mjs`，命令节点 `!echo ...`）：
+  - 从节点中心向下逐档单击，偏移 30px（动作条）第一次出现 `POST /api/system/exec` → 单击生效；
+  - 在动作条上双击：只新增 1 次 exec（去重生效），DOM 中无可见 input/textarea（未进入编辑）；
+  - 按住左键拖出画布并触发 pointerleave：12 帧间隔均 ~16.7ms，左边缘像素为 (0,0,0)，
+    无红色边缘。
+- 新增 diff 登记：A05（动作条单击）、A06（移出窗口不再闪红边）。
+
+### 已知边界
+
+- 单击动作条时节点仍会被选中（各 Controller 并列监听、无事件优先级），不影响打开 / 执行。
+- 鼠标滑出窗口仍会结束当前拖拽（浏览器拿不到窗口外的 pointermove），只是不再闪红边。
+
+## 轮 30 完成记录 — 上游差异总清单（用户点名）
+
+### 目标
+
+给出一份可长期维护的「nx-pg ↔ project-graph」清单：哪些是自己的特化（上游更新不能覆盖）、
+哪些是浏览器必要兼容、哪些是双方都改必须三方合并、哪些上游改动可以直接回灌。明确不做的功能不展开。
+
+### 关键发现
+
+- **基线不是上游 HEAD**：nx-pg 前端整目录拷贝自 project-graph `c8f64c19`（2026-09-14）。
+  用 `theme-mode-switch.tsx` / `ui/input.tsx` / `ui/sidebar.tsx` / `global-menu-content.tsx` /
+  `ControllerPenStrokeDrawing.tsx` 等未改动文件交叉验证。直接拿 NX 对 HEAD 比会把上游
+  9/14 之后的重构误算成自家改动（`GlobalMenu.tsx` 虚报 1164 行，实际只改 20 行）。
+- **规模**：BASE 646 文件 / NX 455 / 共有 425；NX 改过内容 100（剔除 AI 桩、扩展、platejs 后约 52）；
+  上游 BASE→HEAD 改了 205 个文件，其中 41 个双方都改、76 个 NX 未动可直接回灌。
+- **行尾陷阱**：被重写过的文件是 LF、原版 CRLF；统计必须 `--strip-trailing-cr`，否则整文件虚报。
+
+### 产出
+
+- 新增 `docs/UPSTREAM-DIFF.md`：三个基点、复现命令、A 独占新增 / B 共享改动（高·中·低危）/
+  C 双方都改 41 文件 / D 可直接回灌 76 文件 / E 不做 / F 迁移 SOP。
+- `.claude/skills/diff-log/SKILL.md` 增加「总清单」入口与路由表一行（A05/A06 之外的总表）。
+- 文档单列「死文件 / 遮蔽风险」：`ControllerKeyboardOnly.tsx`、`core/stageObject/**` 是无引用 stub；
+  `collaboration/CollaborationService.ts`（stub）遮蔽同目录 `CollaborationService.tsx`（原版 610 行）。
+
+### 验证
+
+- 清单数据由脚本重算：`git archive c8f64c19 app/src` + `diff -rq` + `git diff --name-only`。
+- 抽查表格中的「上游是否也改过」列，修正了子 agent 对 `toolbar-content.tsx` / `RecentFileManager.tsx` /
+  `copyEngineText.tsx` 的误判。
+- 本轮只写文档，未改代码；`pnpm test` 无需重跑（上一轮 69/69）。

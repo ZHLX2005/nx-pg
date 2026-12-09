@@ -96,7 +96,7 @@ export namespace DragFileIntoStageEngine {
         }
       }
 
-      // nx-pg：不再生成图标节点，直接把绝对路径作为正文（底部动作条可双击打开）。
+      // nx-pg：不再生成图标节点，直接把绝对路径作为正文（底部动作条可单击打开）。
       const textNode = new TextNode(project, {
         text: processedItem,
         collisionBox: new CollisionBox([new Rectangle(project.camera.location.clone(), Vector.getZero())]),

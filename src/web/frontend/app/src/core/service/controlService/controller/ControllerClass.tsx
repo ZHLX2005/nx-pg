@@ -1,5 +1,4 @@
 import type { Project } from "@/core/Project";
-import { ViewOutlineFlashEffect } from "@/core/service/feedbackService/effectEngine/concrete/ViewOutlineFlashEffect";
 import { Settings } from "@/core/service/Settings";
 import { Vector } from "@graphif/data-structures";
 
@@ -208,13 +207,16 @@ export class ControllerClass {
   };
 
   /**
-   * 鼠标移出窗口越界，强行停止功能
+   * 鼠标移出画布 / 窗口时的强制收尾。
+   *
+   * 子类（拉线、斩断、框选、拖节点……）各自结束进行中的操作；基类不再加任何画面反馈。
+   * 原版这里会闪一圈红色边缘（ViewOutlineFlashEffect），它用 4 个 shadowBlur 50~200 的
+   * 全屏矩形画阴影，浏览器里拖到窗口边缘时开销极大，会瞬间掉到几帧；
+   * 而鼠标滑出窗口本来是很常见的操作，不该有这种惩罚。
+   *
    * @param _outsideLocation
    */
-  // eslint-disable-next-line @typescript-eslint/no-unused-vars
   public mouseMoveOutWindowForcedShutdown(_outsideLocation: Vector) {
-    this.project.effects.addEffect(
-      ViewOutlineFlashEffect.short(this.project.stageStyleManager.currentStyle.effects.warningShadow),
-    );
+    // nx-pg：移除整窗红色警示闪光（及它带来的严重掉帧）
   }
 }

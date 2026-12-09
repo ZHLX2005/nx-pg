@@ -17,8 +17,8 @@ export function getTextNodeAction(node: TextNode): TextNodeAction | null {
 }
 
 /**
- * 动作条（节点底部可双击的区域）的世界坐标矩形。
- * 高度已由 TextNode 算进 collisionBox，所以双击这里命中的是节点本身，不会穿透到空白画布。
+ * 动作条（节点底部可单击的区域）的世界坐标矩形。
+ * 高度已由 TextNode 算进 collisionBox，所以单击这里命中的是节点本身，不会穿透到空白画布。
  */
 export function getActionStripRect(node: TextNode): Rectangle | null {
   const height = node.getActionStripHeight();
