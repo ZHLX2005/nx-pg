@@ -1,5 +1,23 @@
 # Changelog
 
+## 未发布
+
+### Fixed
+
+- **装到别人机器上打不开（白屏 + 控制台 `Uncaught SyntaxError: Unexpected token '{'`）**：
+  排查确认发布 tarball 里资源是齐的、主脚本语法合法、本机全新安装能正常打开，
+  但浏览器里那个 `{` 只能来自「响应体不是这个 JS 文件」——即别人机器上浏览器拿到的字节
+  和文件本身不一致（中间代理 / 安全软件 / 端口转发截断或替换）。
+  这一轮不猜「是谁改坏的」，改成让现场自己说话：
+  - 静态资源一律带 `content-length` 固定长度（不再走 chunked 传输编码），404 正文写清缺哪个文件；
+  - 面板首页新增**启动看门狗**：应用迟迟没起来就把结论摆出来（主脚本实际状态码 / content-type /
+    字节数 / sha256 vs 服务端登记值），不再只留一句看不懂的 SyntaxError；
+  - 新增 `nx-pg assets`（`GET /api/assets`）与 `nx-pg health` 的资源自检结论，
+    agent 与用户都能一条命令分诊「包和资源有没有一起发出去」；
+  - 新增发布前闸门 `scripts/check-dist.mjs`（挂到 `prepack`，CI 发布前也显式跑）：
+    资源缺失 / 分片语法坏 / 动态 chunk 缺失 → 拒绝发包。
+  - `package.json` 补 `engines.node >= 18.17`。
+
 ## 0.6.2 · 2026-12-09
 
 ### Changed

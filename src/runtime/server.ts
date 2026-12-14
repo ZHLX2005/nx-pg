@@ -5,12 +5,12 @@ import type { IncomingMessage, ServerResponse, Server as HttpServer } from 'node
 import { extname, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import fsp from 'node:fs/promises';
-import { existsSync } from 'node:fs';
 import { ApiRouter, sendJson } from './api.js';
 import { registry } from './registry.js';
 import { corsHeaders, isPreflight, parseAllowOrigin, preflightHeaders, type AllowOrigin } from './cors.js';
 import { DEFAULT_PORT, PROJECT_ROOT } from '../core/paths.js';
 import { asAbsolutePath, type AbsolutePath } from '../core/brand.js';
+import { defaultPublicDirCandidates, pickPublicDir } from '../core/web-assets.js';
 
 // vite 的 outDir：
 //   构建后 dist/runtime/server.js → dist/web/public
@@ -22,7 +22,7 @@ const PUBLIC_DIR: AbsolutePath = asAbsolutePath(
 // 构建产物优先：src 源码态与 dist 产物态都指向 dist/web/public；
 // 只有还没构建时才回退到旧的 src/web/public。
 const DIST_PUBLIC: AbsolutePath = asAbsolutePath(resolve(PROJECT_ROOT, 'dist', 'web', 'public'));
-const SERVE_DIR: AbsolutePath = existsSync(DIST_PUBLIC) ? DIST_PUBLIC : PUBLIC_DIR;
+const SERVE_DIR: AbsolutePath = pickPublicDir([DIST_PUBLIC, PUBLIC_DIR]);
 
 /** 默认只放行本机来源（任意端口）；不依赖 template 的「放行全部」默认。 */
 export const LOCAL_ALLOW: AllowOrigin = {
@@ -50,6 +50,8 @@ export class PanelServer {
     private api: ApiRouter,
     /** 跨域放行策略：默认只放行本机来源（nx-pg 是本机工具） */
     private allow: AllowOrigin = LOCAL_ALLOW,
+    /** 静态资源根目录；不传就用构建产物目录（测试用临时目录）。 */
+    private publicDir: AbsolutePath = SERVE_DIR,
   ) {}
 
   /** 起服务并返回底层 http.Server（调用方要读 address() 与 close()）。 */
@@ -95,11 +97,11 @@ export class PanelServer {
 
   private async serveStatic(pathname: string, res: ServerResponse): Promise<void> {
     const rel = pathname === '/' ? 'index.html' : decodeURIComponent(pathname).replace(/^\/+/, '');
-    const file = resolve(SERVE_DIR, rel);
+    const file = resolve(this.publicDir, rel);
 
-    // 越界校验：解析成绝对路径后必须仍落在 SERVE_DIR 内。
+    // 越界校验：解析成绝对路径后必须仍落在 publicDir 内。
     // 比对解析结果，而不是剥离 '..' 字面量——后者挡不住编码变形。
-    if (file !== SERVE_DIR && !file.startsWith(SERVE_DIR + sep)) {
+    if (file !== this.publicDir && !file.startsWith(this.publicDir + sep)) {
       res.writeHead(403, { 'content-type': 'text/plain; charset=utf-8' });
       res.end('Forbidden');
       return;
@@ -107,14 +109,30 @@ export class PanelServer {
 
     try {
       const buf = await fsp.readFile(file);
+      // content-length 必须显式给。
+      //
+      // 之前只 res.end(buf)，Node 走 chunked 传输编码。对 3.5MB 的主脚本，
+      // chunked 响应在部分中间设备（公司代理、安全软件、端口转发）上会被截断或改写，
+      // 浏览器拿到的就不是那个文件了——症状是主脚本解析失败、整页白屏，
+      // 控制台只剩一句 "Uncaught SyntaxError"，本地却完全正常。
+      // 固定长度 + 一次性发完，对代理最省事。
       res.writeHead(200, {
         'content-type': MIME[extname(file).toLowerCase()] || 'application/octet-stream',
+        'content-length': String(buf.length),
+        // 禁止嗅探：module 脚本必须按 JS MIME 加载，嗅探只会带来更离谱的解析错误。
+        'x-content-type-options': 'nosniff',
         'cache-control': 'no-store',
       });
       res.end(buf);
     } catch {
-      res.writeHead(404, { 'content-type': 'text/plain; charset=utf-8' });
-      res.end('Not Found');
+      // 404 的正文要说清「缺的是哪个文件」——主脚本缺失时，这段正文就是用户唯一能看到的线索
+      // （页面会白屏，浏览器控制台只会说 MIME 不对）。
+      const body = `Not Found: ${pathname}\n（面板资源缺失：安装不完整或版本不一致，请跑 nx-pg health 自检）\n`;
+      res.writeHead(404, {
+        'content-type': 'text/plain; charset=utf-8',
+        'content-length': String(Buffer.byteLength(body)),
+      });
+      res.end(body);
     }
   }
 }

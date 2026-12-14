@@ -27,6 +27,9 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm run build
       - run: pnpm test
+      # 发布前闸门：面板静态资源必须齐全、JS 分片必须语法合法。
+      # （prepack 也会跑一遍，这里显式跑是为了让失败出现在日志显眼处。）
+      - run: pnpm run check:dist
 
       - name: 读版本号
         id: pkg

@@ -1436,3 +1436,54 @@ STARTUPINFO 的 `SW_HIDE`，Explorer 启动时就把窗口创建成隐藏的。�
 - 抽查表格中的「上游是否也改过」列，修正了子 agent 对 `toolbar-content.tsx` / `RecentFileManager.tsx` /
   `copyEngineText.tsx` 的误判。
 - 本轮只写文档，未改代码；`pnpm test` 无需重跑（上一轮 69/69）。
+
+## 轮 31 完成记录 — 装到别人机器上打不开（白屏 + SyntaxError）
+
+### 报的现象
+
+用户反馈：本地 nx-pg 0.6.2 正常，**别人装了就打不开**——页面全白，
+控制台只有 `Uncaught SyntaxError: Unexpected token '{'`，来源 `index-C_Nk_hm6.js`
+（= npm 上 0.6.2 的主 chunk）。
+
+### 排查结论（逐条核过，不是猜）
+
+- **发布包没缺文件**：`npm pack nx-pg@0.6.2` 解包后与本地构建产物逐文件比对，
+  279 个文件一一对应（差异只是 hash 名）；首页引用的资源全在，
+  主 chunk 里 8 个 `import("./x.js")` 的目标也全在 → 用户猜的「包和 nx-pg 没一起分发」不成立。
+- **主 chunk 本身合法**：`node --check` 通过；本地全新安装 + `serve` + headless Chrome 能正常渲染。
+- **那个 `{` 只能来自「响应体不是这个 JS 文件」**：在 Chrome 里实测过各种坏响应——
+  CSS 内容（`body {`）→ 正是 `Unexpected token '{'`；HTML → `Unexpected token '<'`；
+  JSON → `Unexpected token ':'`；文件缺失 → MIME 报错而非语法错。
+  所以别人机器上浏览器拿到的字节和磁盘上的文件**不一致**（中间代理 / 安全软件 / 端口转发）。
+- 本地构建与 CI 构建的差异只有内嵌 YAML 字符串的 CRLF/LF（1130 字节），两边都合法。
+
+### 做了什么（让现场自己说话，而不是继续猜）
+
+- **静态资源固定长度**：`serveStatic` 补 `content-length`（不再 chunked）+ `nosniff`；
+  404 正文写清缺的是哪个文件并指向 `nx-pg health`。
+- **前端启动看门狗**（`src/web/frontend/index.html`）：应用 12 秒内没起来就自己诊断，
+  把「主脚本实际状态码 / content-type / 字节数 / sha256」与「服务端登记值」并排摆出，
+  一句话点破「拿到的不是这个文件」。用普通内联 script 写的——主脚本挂掉时 module 图整体不执行。
+  `main.tsx` 渲染后调 `window.__NX_PG_BOOTED__?.()` 让看门狗撤下。
+- **CLI 自检**：`nx-pg assets`（新）+ `nx-pg health` 增资源结论；
+  口径统一在 `src/core/web-assets.ts`（core 层，runtime / modules / 脚本共用一份）。
+- **发布前闸门**：`scripts/check-dist.mjs`（挂 `prepack`，CI 发布前也显式跑）：
+  资源缺失 / 分片语法坏 / 动态 chunk 缺失 → 拒绝发包。
+- `package.json` 补 `engines.node >= 18.17`；README / SKILL.md 补自检命令。
+
+### 验证
+
+- `pnpm test` 全绿（82 条：原 69 + 新增 13 条 = web-assets 6 + server-static 3 + check-dist 4）。
+- **复现 + 修复对照（headless Chrome + CDP）**：把主 chunk 换成 CSS 味内容
+  （`body { color: red }`）后加载页面 → 控制台复现出一模一样的
+  `Uncaught SyntaxError: Unexpected token '{'`；同一时刻看门狗给出：
+  「实际拿到: HTTP 200 · text/javascript · 39 字节 / sha256 01655cf8… /
+  服务端登记: 3,525,278 字节 / sha256 fc7db75d… / ⚠ 字节数不一致：浏览器拿到的不是服务端这份文件」。
+- 正常构建同一条路径：页面正常渲染、无覆盖层、无异常；响应头为
+  `content-length: 3525278`（不再是 chunked）。
+
+### 已知边界
+
+- 本轮**没有**定位到别人机器上到底是谁改写了响应（无法远程复现）；
+  能保证的是下一次同类报告，用户跑 `nx-pg assets` 或看门狗就能一次定性。
+- 发布本身未做（按本轮约束不 bump version / 不打 tag）；要让他人拿到修复仍需一次版本发布。

@@ -15,5 +15,147 @@
       configureSerializer(getOriginalNameOf);
     </script>
     <script src="/app/src/main.tsx" type="module"></script>
+    <script>
+      // 启动看门狗：主脚本解析失败时，页面会白屏，控制台只剩一句
+      // 「Uncaught SyntaxError: Unexpected token '{'」（来源 index-*.js）——
+      // 用户看不出是哪个文件、也拿不到任何可执行的结论。
+      //
+      // 这里在应用迟迟没起来时，自己把结论摆出来：
+      //   · 主脚本实际拿到的：HTTP 状态 / content-type / 字节数 / sha256
+      //   · 服务端登记的：字节数 / sha256（来自 /api/assets）
+      //   · 两者对不上 → 一句话点破「拿到的不是这个文件」（代理截断/篡改/缓存串了）
+      //
+      // 只能用原生 API：主脚本可能已经挂了，看门狗不能依赖任何模块。
+      (function () {
+        var done = false;
+        window.__NX_PG_BOOTED__ = function () {
+          done = true;
+        };
+        function appRendered() {
+          if (done) return true;
+          var root = document.getElementById('root');
+          return !!(root && root.firstChild);
+        }
+        function entryScript() {
+          return document.querySelector('script[type="module"][src]');
+        }
+        function text(node, s) {
+          node.appendChild(document.createTextNode(s));
+        }
+        function line(parent, s) {
+          var d = document.createElement('div');
+          text(d, s);
+          parent.appendChild(d);
+          return d;
+        }
+        function sha256Hex(buf) {
+          if (!window.crypto || !window.crypto.subtle) return null;
+          return window.crypto.subtle
+            .digest('SHA-256', buf)
+            .then(function (d) {
+              return Array.prototype.map
+                .call(new Uint8Array(d), function (b) {
+                  return b.toString(16).padStart(2, '0');
+                })
+                .join('');
+            })
+            .catch(function () {
+              return null;
+            });
+        }
+        function panel(hint) {
+          var box = document.createElement('div');
+          box.setAttribute(
+            'style',
+            'position:fixed;inset:0;z-index:2147483647;background:#0b0d12;color:#e6e8ee;' +
+              'font:13px/1.7 ui-monospace,SFMono-Regular,Consolas,monospace;padding:28px;overflow:auto;',
+          );
+          var h = document.createElement('div');
+          h.setAttribute('style', 'font-size:16px;font-weight:700;margin-bottom:12px;color:#ffb4a2;');
+          text(h, 'nx-pg 面板没能启动');
+          box.appendChild(h);
+          var body = document.createElement('div');
+          box.appendChild(body);
+          if (hint) {
+            var p = document.createElement('div');
+            p.setAttribute('style', 'margin-top:16px;padding-top:12px;border-top:1px solid #2a2f3a;color:#9fb0c8;');
+            text(p, hint);
+            box.appendChild(p);
+          }
+          document.body.appendChild(box);
+          // 逐条追加：诊断是异步的，边查边显示。
+          return {
+            add: function (s) {
+              line(body, s);
+            },
+          };
+        }
+        function diagnose() {
+          var el = entryScript();
+          var url = el ? el.getAttribute('src') : '(没有主脚本标签)';
+          var out = panel('正在检查资源…');
+          out.add('主脚本: ' + url);
+          fetch(url, { cache: 'no-store' })
+            .then(function (res) {
+              return res.arrayBuffer().then(function (buf) {
+                return { res: res, buf: buf };
+              });
+            })
+            .then(function (r) {
+              var got = r.buf.byteLength;
+              out.add(
+                '实际拿到: HTTP ' +
+                  r.res.status +
+                  ' · ' +
+                  (r.res.headers.get('content-type') || '(无)') +
+                  ' · ' +
+                  got +
+                  ' 字节',
+              );
+              return sha256Hex(r.buf).then(function (hash) {
+                if (hash) out.add('实际 sha256: ' + hash);
+                return fetch('/api/assets', { cache: 'no-store' })
+                  .then(function (res) {
+                    return res.json();
+                  })
+                  .then(function (body) {
+                    var m = (body && body.data && body.data.manifest) || body;
+                    var entry = m && m.entry;
+                    if (!entry) {
+                      out.add('服务端登记: 没有主脚本记录（安装不完整）');
+                      return;
+                    }
+                    out.add('服务端登记: ' + entry.path + ' · ' + entry.bytes + ' 字节 · sha256 ' + entry.sha256);
+                    if (entry.bytes !== got) {
+                      out.add('⚠ 字节数不一致：浏览器拿到的不是服务端这份文件');
+                    } else if (hash && entry.sha256 && hash !== entry.sha256) {
+                      out.add('⚠ sha256 不一致：文件内容被替换或损坏');
+                    } else {
+                      out.add('✓ 主脚本与服务端一致（问题可能出在脚本内容本身）');
+                    }
+                    if (m.missing && m.missing.length) {
+                      out.add('缺失文件: ' + m.missing.join(', '));
+                    }
+                  })
+                  .catch(function () {
+                    out.add('（读不到 /api/assets，服务端可能没在跑）');
+                  });
+              });
+            })
+            .catch(function (e) {
+              out.add('取主脚本失败: ' + String(e));
+            });
+          return out;
+        }
+        var tick = setInterval(function () {
+          if (appRendered()) clearInterval(tick);
+        }, 500);
+        setTimeout(function () {
+          clearInterval(tick);
+          if (appRendered()) return;
+          diagnose();
+        }, 12000);
+      })();
+    </script>
   </body>
 </html>

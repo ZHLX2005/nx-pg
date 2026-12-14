@@ -20,7 +20,8 @@ description: 当用户要用 nx-pg 画布工作（把 md 变成画布上的思�
 | `nx-pg serve [--port N] [--no-open]` | 启动面板（默认 127.0.0.1:7888，自动开浏览器；端口被占时认领自己的面板复用，或顺延到下一个空闲端口） |
 | `nx-pg routes` | 全部 CLI ↔ HTTP 对照表（**agent 摸底第一步**） |
 | `nx-pg help [topic]` | 帮助；`--json` 输出可解析命令表 |
-| `nx-pg health` | 自检（server 是否在跑） |
+| `nx-pg health` | 自检（server 是否在跑、面板静态资源齐不齐） |
+| `nx-pg assets` | 面板资源清单与指纹（主脚本字节数 + sha256）——面板白屏 / SyntaxError 时先跑这条 |
 | `nx-pg canvas dag <text> [--file p] [--dir lr\|tb] [--name n] [--open]` | **md 多级列表 → 排版好的树 .prg**（落盘新文件） |
 | `nx-pg canvas inject <text> [--file p] [--dir lr\|tb]` | **md 树注入用户正在看的画布**（不落盘，2s 内出现在其画布上） |
 | `nx-pg canvas export --file x.prg [--format md\|json]` | **.prg → 结构化输出**（AI 读画布；md 可再导回） |

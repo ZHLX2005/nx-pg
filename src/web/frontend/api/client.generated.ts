@@ -15,6 +15,7 @@ import type {
   CanvasInjectFetchAction,
 } from '../../../modules/canvas/actions/_manifest.generated.js';
 import type {
+  AssetsAction,
   BootstrapAction,
   HealthAction,
   RoutesAction,
@@ -53,9 +54,11 @@ export interface Transport {
 }
 
 export interface ApiClient {
+/** 面板静态资源清单与完整性自检（缺哪些文件、主脚本指纹） */
+  assets(): Promise<Awaited<ReturnType<InstanceType<typeof AssetsAction>['run']>>>;
 /** 一次取齐面板启动所需的全部上下文 */
   bootstrap(): Promise<Awaited<ReturnType<InstanceType<typeof BootstrapAction>['run']>>>;
-/** 自检：存储可读、命令表可生成 */
+/** 自检：存储可读、命令表可生成、面板静态资源齐全 */
   health(): Promise<Awaited<ReturnType<InstanceType<typeof HealthAction>['run']>>>;
 /** 列出 CLI 命令与 HTTP 路由的对照表 */
   routes(): Promise<Awaited<ReturnType<InstanceType<typeof RoutesAction>['run']>>>;
@@ -117,6 +120,11 @@ export interface ApiClient {
 
 export function createApiClient(transport: Transport): ApiClient {
   return {
+    // action: home.assets
+    async assets() {
+      const path = `/api/assets`;
+      return (await transport.request("GET", path)) as Awaited<ReturnType<InstanceType<typeof AssetsAction>['run']>>;
+    },
     // action: home.bootstrap
     async bootstrap() {
       const path = `/api/bootstrap`;

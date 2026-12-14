@@ -6,6 +6,7 @@
 
 import type { ActionBase } from '../../../runtime/action-base.js';
 import type { Container } from '../../../runtime/container.js';
+import { AssetsAction } from './home.js';
 import { BootstrapAction } from './home.js';
 import { HealthAction } from './home.js';
 import { RoutesAction } from './home.js';
@@ -15,6 +16,7 @@ import { StoreAction } from './home.js';
 
 /** 本模块的全部 action 类（容器按这个顺序建实例）。 */
 export const ACTIONS: readonly (new (deps: Container) => ActionBase)[] = [
+  AssetsAction,
   BootstrapAction,
   HealthAction,
   RoutesAction,
@@ -24,6 +26,7 @@ export const ACTIONS: readonly (new (deps: Container) => ActionBase)[] = [
 ];
 
 // 再导出类本身：前端 apiclient 的返回类型从这里 type-only 引用（实现即契约）。
+export { AssetsAction };
 export { BootstrapAction };
 export { HealthAction };
 export { RoutesAction };

@@ -50,8 +50,25 @@ nx-pg system url-title --url <u>          # 抓网页标题（粘贴 URL 自动�
 nx-pg canvas dag <text|--file f> [--dir lr|tb]  # md 多级列表 → 排版好的树 .prg
 nx-pg canvas export --file x.prg [--format md|json]  # .prg → 结构化输出（md 可再导回）
 nx-pg canvas active                      # 面板当前激活的 prg
+nx-pg health                             # 自检：存储 / 命令表 / 面板静态资源是否齐全
+nx-pg assets                             # 面板资源清单与指纹（主脚本字节数 + sha256）
 nx-pg help                                # 完整命令表
 ```
+
+## 面板打不开时先跑这两条
+
+装完打不开、页面全白、控制台只有一句 `Uncaught SyntaxError: Unexpected token '{'`
+（来源 `index-*.js`）——这是**资源没对上**，不是画布逻辑坏了：
+
+```bash
+nx-pg health    # 面板资源齐全 → ok；不齐会直接列出缺哪个文件
+nx-pg assets    # 主脚本的字节数 + sha256：拿它和浏览器实际下载到的字节比对
+```
+
+- 资源不齐 → 安装包不完整，重装（`npm i -g nx-pg@latest`）；
+- 资源齐全但浏览器仍报 SyntaxError → 面板首页的启动看门狗会直接对比
+  「实际拿到的字节」和「服务端登记的字节」并给出结论，
+  典型是中间代理 / 安全软件把响应改写了（关掉代理或杀软再试）。
 
 ## 启动页与单标签页
 

@@ -80,6 +80,9 @@ window.addEventListener("unhandledrejection", (e) => {
       </Provider>,
     );
     beat("render-start", { minimal: String(minimal), app: appSub ?? "full" });
+    // 通知启动看门狗：应用已渲染，白屏诊断可以撤了（脚本在 index.html 里）。
+    // 主脚本自己解析失败时这段代码根本不会执行——那正是看门狗存在的意义。
+    (window as unknown as { __NX_PG_BOOTED__?: () => void }).__NX_PG_BOOTED__?.();
     await new Promise<void>((r) => setTimeout(r, 300));
     beat("rendered", { html: String(el.innerHTML.length) });
 

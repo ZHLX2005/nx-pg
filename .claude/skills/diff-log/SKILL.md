@@ -61,6 +61,7 @@ description: 一句话——特化了什么 + 触发词（供路由检索）
 | A04 | canvas 注入 | 涉及 `canvas inject`/注入队列/实时协作/CanvasInjectPoller/注入画布时 |
 | A05 | 文本节点动作条单击 | 涉及节点底部动作条/单击打开/单击执行/`textNodeAction`/双击改单击时 |
 | A06 | 鼠标移出窗口不再闪红边 | 涉及红色边缘/红框/掉帧/pointerleave/`mouseMoveOutWindowForcedShutdown`/`ViewOutlineFlashEffect` 时 |
+| A07 | 面板启动自诊断与发布前闸门 | 涉及白屏/打不开/SyntaxError/`Unexpected token`/安装后无法启动/资源缺失/分发/`nx-pg assets`/`check-dist` 时 |
 | 总清单 | `docs/UPSTREAM-DIFF.md` | 想知道与上游差在哪 / 上游更新怎么迁移 / 哪些文件禁止整文件覆盖时 |
 
 ## 登记新特化的检查清单

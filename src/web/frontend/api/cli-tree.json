@@ -46,6 +46,20 @@
       "children": []
     },
     {
+      "name": "assets",
+      "path": [
+        "assets"
+      ],
+      "action": {
+        "id": "home.assets",
+        "module": "home",
+        "summary": "面板静态资源清单与完整性自检（缺哪些文件、主脚本指纹）",
+        "usage": "assets",
+        "http": "GET /api/assets"
+      },
+      "children": []
+    },
+    {
       "name": "bootstrap",
       "path": [
         "bootstrap"
@@ -77,7 +91,7 @@
       "action": {
         "id": "home.health",
         "module": "home",
-        "summary": "自检：存储可读、命令表可生成",
+        "summary": "自检：存储可读、命令表可生成、面板静态资源齐全",
         "usage": "health",
         "http": "GET /api/health"
       },
