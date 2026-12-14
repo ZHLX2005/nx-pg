@@ -1487,3 +1487,26 @@ STARTUPINFO 的 `SW_HIDE`，Explorer 启动时就把窗口创建成隐藏的。�
 - 本轮**没有**定位到别人机器上到底是谁改写了响应（无法远程复现）；
   能保证的是下一次同类报告，用户跑 `nx-pg assets` 或看门狗就能一次定性。
 - 发布本身未做（按本轮约束不 bump version / 不打 tag）；要让他人拿到修复仍需一次版本发布。
+
+## 轮 32 完成记录 — 发布 v0.6.3（把轮 31 的修复发出去）
+
+### 目标
+
+轮 31 的修复还只在 main 上，npm 上仍是 0.6.2，别人装到的还是打不开的那版。
+本轮只做一件事：把 0.6.3 发出去。
+
+### 做了什么
+
+- `package.json` 的 `version` 从 `0.6.2` 改为 `0.6.3`（只动这一个字段）。
+- `CHANGELOG.md`：把轮 31 写的「未发布」段落转成 `## 0.6.3 · 2026-12-14`，
+  保留原有 Fixed 条目，并补齐 `nosniff`、`home.health`（`GET /api/health`）资源结论的措辞。
+- 不手动打 tag、不手动 `npm publish`——仓库既有流水线
+  `.github/workflows/npm-publish.yml` 在 push 到 main 时自动
+  build → test → check:dist → 读版本 → 自动打 `v<version>` annotated tag → `npm publish --provenance`。
+  本轮**只**做「改版本号 + 推 main」这一个对外动作。
+
+### 验证
+
+- 本地闸门全绿：`pnpm install --frozen-lockfile` → `pnpm test`（lint + build + smoke + unit）→
+  `pnpm run build` → `pnpm run check:dist`。
+- 流水线结论见本轮发版记录；tag 与 npm 上 0.6.3 的确认见同轮说明。
