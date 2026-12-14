@@ -1507,6 +1507,37 @@ STARTUPINFO 的 `SW_HIDE`，Explorer 启动时就把窗口创建成隐藏的。�
 
 ### 验证
 
-- 本地闸门全绿：`pnpm install --frozen-lockfile` → `pnpm test`（lint + build + smoke + unit）→
-  `pnpm run build` → `pnpm run check:dist`。
-- 流水线结论见本轮发版记录；tag 与 npm 上 0.6.3 的确认见同轮说明。
+- 本地闸门全绿：`pnpm install --frozen-lockfile` → `pnpm test`（lint + build + smoke + unit，82/82）→
+  `pnpm run build` → `pnpm run check:dist`；`npm pack --dry-run` 289 文件 / 4.8MB，prepack 闸门通过。
+- commit `fae589e`（`chore(release): v0.6.3 — …`）推 main：2026-12-14T12:42:24+08:00。
+- CI run `49214179570` **success**；Publish to npm run `49214179551` **success**（attempt 3）。
+- tag `v0.6.3`（annotated 对象 `eb93643`）指向 `fae589e`。
+- npm 上 `nx-pg@0.6.3` 已发布，`dist-tags.latest = 0.6.3`；
+  tarball shasum `65dbc254…` 与 CI 构建日志里的完全一致；
+  解包复核 289 文件、主 chunk 3,524,148 字节、首页启动看门狗（`__NX_PG_BOOTED__` + sha256 对比）在位。
+
+### 中途踩的坑：发布在最后一步被 registry 404 挡了两次
+
+- 现象：workflow 前 11 步全绿（build / test / check:dist / 读版本 / 打 tag 都成功），
+  只有最后一步 `npm publish` 挂掉：
+  ```
+  npm error code E404
+  npm error 404 Not Found - PUT https://registry.npmjs.org/nx-pg - Not found
+  npm error 404  'nx-pg@0.6.3' is not in this registry.
+  ```
+- **根因是 secret `NPM_TOKEN` 对 `nx-pg` 没有写权限，不是代码或流水线的问题**。
+  npm 对「token 看不到 / 写不了这个包」返回 **404 而不是 403**，
+  所以报错长得像「这个包不存在」，极具误导性（包明明在，0.6.0–0.6.2 都在）。
+  该 secret 的最后修改时间（2026-12-09T14:21Z）比最后一次成功发布
+  （0.6.2，2026-12-09T12:35Z）晚约 2 小时——最可能是那次轮换换成了无写权限的 token。
+- 诊断手段（可复用，都是只读）：
+  - `npm view <pkg> maintainers` → 看包的 owner 账号（这里是 `flowot`）；
+  - `npm view <pkg>@<v> _npmUser` → 逐版本看是谁发的（确认历史都是同一个账号）；
+  - `npm whoami` / `npm owner ls <pkg>` 带候选 token 验身份与权限；
+  - 对比 secret 的最后修改时间与最后一次成功发布时间。
+- 处理：owner 换一个对 `nx-pg` 有 write 权限的 token，然后**重跑同一个 run**——
+  workflow 的 tag 检查与 npm 检查都是幂等的，重跑不会重复打 tag、也不会重复发版
+  （实测重跑时「打 tag」步骤正确 skipped）。
+- **另一个容易误判的点**：registry 的写入是即时的，但**读副本有几分钟延迟**——
+  `npm publish` 打出 `+ nx-pg@0.6.3` 之后，`npm view nx-pg@0.6.3` 还会 404 一阵子。
+  这是正常传播延迟，别当成发布失败去重试。
